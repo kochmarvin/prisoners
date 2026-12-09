@@ -6,7 +6,16 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
-    path: Assets/Scenes/SampleScene.unity
-    guid: 99c9720ab356a0642a771bea13969a05
+    path: Assets/_ProjectPrison/Scenes/Bootstrap.unity
+    guid: bab993c100c594dacafa891c601324d0
+  - enabled: 1
+    path: Assets/_ProjectPrison/Scenes/MainMenu.unity
+    guid: 1db3bcceb2d894fc3b198aba3bd78f8c
+  - enabled: 1
+    path: Assets/_ProjectPrison/Scenes/Lobby.unity
+    guid: 421b2b408059449c7ab05e70fde1e90c
+  - enabled: 1
+    path: Assets/_ProjectPrison/Scenes/Prison_Prototype.unity
+    guid: 16a0fad7ce22d498c9a06ff5d5d257ed
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}

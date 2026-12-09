@@ -1,0 +1,24 @@
+{
+    "name": "ProjectPrison.Tests.PlayMode",
+    "rootNamespace": "ProjectPrison.Tests.PlayMode",
+    "references": [
+        "ProjectPrison.Domain",
+        "ProjectPrison.Runtime",
+        "Unity.Netcode.Runtime",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

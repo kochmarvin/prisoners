@@ -36,3 +36,6 @@ sysinfo.txt
 .DS_Store
 # Pipeline agent artefacts
 /Screenshots/
+
+# Local player builds
+/Builds/

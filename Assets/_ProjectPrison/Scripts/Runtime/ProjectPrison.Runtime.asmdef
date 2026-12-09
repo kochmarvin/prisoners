@@ -1,0 +1,36 @@
+{
+    "name": "ProjectPrison.Runtime",
+    "rootNamespace": "ProjectPrison",
+    "references": [
+        "ProjectPrison.Domain",
+        "Unity.Netcode.Runtime",
+        "Unity.Collections",
+        "Unity.Networking.Transport",
+        "Unity.InputSystem",
+        "com.rlabrecque.steamworks.net",
+        "ProjectPrison.SteamTransport",
+        "Unity.Multiplayer.Tools.NetworkSimulator.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime",
+        "Unity.RenderPipelines.Core.Runtime"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [
+        {
+            "name": "com.rlabrecque.steamworks.net",
+            "expression": "",
+            "define": "STEAMWORKSNET"
+        },
+        {
+            "name": "com.unity.multiplayer.tools",
+            "expression": "2.0.0",
+            "define": "PP_NETSIM"
+        }
+    ],
+    "noEngineReferences": false
+}
