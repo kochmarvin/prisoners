@@ -39,6 +39,9 @@ namespace ProjectPrison.Infrastructure.Networking
         /// <summary>Guard only: camera shown on the monitor, -1 when not watching.</summary>
         public sbyte CameraIndex;
         public bool KnockedOut;
+        /// <summary>Target of the current routine step for the own HUD marker: a task point or a zone, None when free.</summary>
+        public TaskKind DutyTask;
+        public ZoneKind DutyZone;
 
         public void Write(FastBufferWriter w)
         {
@@ -59,6 +62,8 @@ namespace ProjectPrison.Infrastructure.Networking
             w.WriteValueSafe(SpectatorMode);
             w.WriteValueSafe(CameraIndex);
             w.WriteValueSafe(KnockedOut);
+            w.WriteValueSafe((byte)DutyTask);
+            w.WriteValueSafe((byte)DutyZone);
         }
 
         public static SelfStatus Read(FastBufferReader r)
@@ -81,6 +86,10 @@ namespace ProjectPrison.Infrastructure.Networking
             r.ReadValueSafe(out s.SpectatorMode);
             r.ReadValueSafe(out s.CameraIndex);
             r.ReadValueSafe(out s.KnockedOut);
+            r.ReadValueSafe(out byte dutyTask);
+            r.ReadValueSafe(out byte dutyZone);
+            s.DutyTask = (TaskKind)dutyTask;
+            s.DutyZone = (ZoneKind)dutyZone;
             s.Custody = (CustodyState)custody;
             s.ChannelTask = (TaskKind)task;
             s.Personal = (PersonalOutcome)personal;

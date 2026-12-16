@@ -27,6 +27,10 @@ namespace ProjectPrison.Presentation.HUD
     public sealed partial class GameUi : MonoBehaviour
     {
         private const float NametagRange = 25f;
+        /// <summary>Virtual screen height the layout is designed for; the whole UI scales with the window.</summary>
+        private const float ReferenceHeight = 800f;
+        private const string UiScaleKey = "pp_ui_scale";
+        private static readonly float[] UserScales = { 0.75f, 0.9f, 1f, 1.15f, 1.3f, 1.5f };
 
         [SerializeField] private LocalPlayerController player;
 
@@ -35,7 +39,13 @@ namespace ProjectPrison.Presentation.HUD
         private string _port;
         private bool _ready;
         private RolePreference _preference;
-        private GUIStyle _center, _big, _tag, _small, _huge;
+        private GUIStyle _center, _big, _tag, _small, _huge, _duty, _richSmall;
+        private float _uiScale = 1f;
+        private float _userScale = 1f;
+
+        /// <summary>Virtual screen size in UI units (after scaling).</summary>
+        private float W => Screen.width / _uiScale;
+        private float H => Screen.height / _uiScale;
         private string _code;
         private Vector2 _lobbyScroll;
 
@@ -44,6 +54,34 @@ namespace ProjectPrison.Presentation.HUD
             var session = NetSession.Instance;
             _port = (session != null ? session.DefaultPort : (ushort)7777).ToString();
             _name = "Spieler " + Random.Range(10, 99);
+            try { _userScale = Mathf.Clamp(PlayerPrefs.GetFloat(UiScaleKey, 1f), UserScales[0], UserScales[UserScales.Length - 1]); }
+            catch { _userScale = 1f; }
+        }
+
+        /// <summary>Converts a camera pixel position to UI units (y from the top).</summary>
+        private Vector2 ToGui(Vector3 screen) => new Vector2(screen.x / _uiScale, H - screen.y / _uiScale);
+
+        private void DrawUiScaleControl()
+        {
+            var rect = new Rect(W - 176, H - 34, 168, 26);
+            GUI.Box(rect, GUIContent.none);
+            var index = System.Array.IndexOf(UserScales, _userScale);
+            if (index < 0) index = 2;
+            GUI.Label(new Rect(rect.x + 8, rect.y + 4, 40, 20), "UI", _small);
+            GUI.enabled = index > 0;
+            if (GUI.Button(new Rect(rect.x + 34, rect.y + 3, 26, 20), "−")) SetUserScale(UserScales[index - 1]);
+            GUI.enabled = true;
+            GUI.Label(new Rect(rect.x + 62, rect.y + 4, 46, 20), $"{Mathf.RoundToInt(_userScale * 100)} %", _small);
+            GUI.enabled = index < UserScales.Length - 1;
+            if (GUI.Button(new Rect(rect.x + 112, rect.y + 3, 26, 20), "+")) SetUserScale(UserScales[index + 1]);
+            GUI.enabled = true;
+        }
+
+        private void SetUserScale(float scale)
+        {
+            _userScale = scale;
+            try { PlayerPrefs.SetFloat(UiScaleKey, scale); PlayerPrefs.Save(); }
+            catch { /* preference only */ }
         }
 
         private void OnGUI()
@@ -51,24 +89,27 @@ namespace ProjectPrison.Presentation.HUD
             var session = NetSession.Instance;
             if (session == null) return;
             EnsureStyles();
+            _uiScale = Mathf.Max(0.5f, Screen.height / ReferenceHeight * _userScale);
+            GUI.matrix = Matrix4x4.Scale(new Vector3(_uiScale, _uiScale, 1f));
 
             if (!session.IsRunning)
             {
                 _ready = false;
                 DrawMainMenu(session);
+                DrawUiScaleControl();
                 return;
             }
             if (session.IsConnecting)
             {
-                GUI.Label(new Rect(0, Screen.height / 2f - 20, Screen.width, 40), "Verbinde ...", _big);
-                if (GUI.Button(new Rect(Screen.width / 2f - 60, Screen.height / 2f + 30, 120, 30), "Abbrechen")) session.Leave();
+                GUI.Label(new Rect(0, H / 2f - 20, W, 40), "Verbinde ...", _big);
+                if (GUI.Button(new Rect(W / 2f - 60, H / 2f + 30, 120, 30), "Abbrechen")) session.Leave();
                 return;
             }
 
             switch (session.Client.Match.Phase)
             {
                 case MatchPhase.Lobby: DrawLobby(session); break;
-                case MatchPhase.Loading: GUI.Label(new Rect(0, Screen.height / 2f - 20, Screen.width, 40), "Runde wird geladen ...", _big); break;
+                case MatchPhase.Loading: GUI.Label(new Rect(0, H / 2f - 20, W, 40), "Runde wird geladen ...", _big); break;
                 case MatchPhase.Playing:
                     if (session.Client.IsSpectator) DrawSpectator(session);
                     else DrawHud(session);
@@ -77,13 +118,14 @@ namespace ProjectPrison.Presentation.HUD
                 case MatchPhase.Results: DrawResults(session); break;
             }
             DrawNotice(session);
+            if (player == null || !player.CursorLocked) DrawUiScaleControl();
         }
 
         // ---------------------------------------------------------------- menu and lobby
 
         private void DrawMainMenu(NetSession session)
         {
-            var area = new Rect(Screen.width / 2f - 360, Screen.height / 2f - 190, 720, 380);
+            var area = new Rect(W / 2f - 360, H / 2f - 190, 720, 380);
             GUILayout.BeginArea(area, GUI.skin.box);
             GUILayout.Label("Project Prison", _big);
             GUILayout.Label("Name");
@@ -138,7 +180,7 @@ namespace ProjectPrison.Presentation.HUD
         private void DrawLobby(NetSession session)
         {
             var lobby = session.Client.Lobby;
-            var area = new Rect(Screen.width / 2f - 230, 40, 460, Screen.height - 80);
+            var area = new Rect(W / 2f - 230, 40, 460, H - 80);
             GUILayout.BeginArea(area, GUI.skin.box);
             GUILayout.Label("Lobby", _big);
             if (session.UsingSteam && session.Steam != null)
@@ -186,6 +228,18 @@ namespace ProjectPrison.Presentation.HUD
                 if (GUILayout.Toggle(lobby.Mode == RoleAssignmentMode.Random, "Zufall", "Button")) SetMode(session, lobby, RoleAssignmentMode.Random);
                 if (GUILayout.Toggle(lobby.Mode == RoleAssignmentMode.Preference, "Nach Wunsch", "Button")) SetMode(session, lobby, RoleAssignmentMode.Preference);
                 GUILayout.EndHorizontal();
+                if (session.LobbySettings.DevAllowShortRounds)
+                {
+                    GUILayout.Label("Rundenlänge (Testbuild)");
+                    GUILayout.BeginHorizontal();
+                    foreach (var minutes in new[] { 8, 15, 25 })
+                    {
+                        var seconds = minutes == 25 ? 0 : minutes * 60;
+                        if (GUILayout.Toggle(session.LobbySettings.DevRoundDurationOverrideSeconds == seconds, $"{minutes} Min", "Button"))
+                            session.LobbySettings.DevRoundDurationOverrideSeconds = seconds;
+                    }
+                    GUILayout.EndHorizontal();
+                }
                 var error = session.ServerMatch.ValidateStart();
                 GUI.enabled = error == LobbyStartError.None;
                 if (GUILayout.Button("Runde starten", GUILayout.Height(32))) session.RequestHostCommand(HostCommand.StartMatch);
@@ -211,8 +265,7 @@ namespace ProjectPrison.Presentation.HUD
             var now = m.ActiveElapsedAt(session.ServerTimeNow);
             var roundLeft = System.Math.Max(0, m.RoundTotalSeconds - now);
             var phaseLeft = System.Math.Max(0, m.PhaseEndActive - now);
-            GUI.Label(new Rect(x, y, 300, 20), $"{DaySchedule.DisplayName(m.DayPhase)}  ·  noch {Format(phaseLeft)}");
-            GUI.Label(new Rect(x, y + 18, 300, 20), $"Runde {m.RoundId}  ·  Restzeit {Format(roundLeft)}", _small);
+            GUI.Label(new Rect(x, y, 290, 20), $"{DaySchedule.DisplayName(m.DayPhase)} · {Format(phaseLeft)}   <size=11>Runde {Format(roundLeft)}</size>", _richSmall);
         }
 
         private void DrawHud(NetSession session)
@@ -221,30 +274,32 @@ namespace ProjectPrison.Presentation.HUD
             var self = client.Self;
             var isGuard = client.MyRole == Role.Guard;
 
-            GUI.Box(new Rect(10, 10, 320, isGuard ? 112 : 96), GUIContent.none);
-            DrawClock(session, 20, 14);
-            if (!client.HasActiveBinding) GUI.Label(new Rect(20, 52, 300, 20), "Keine Figur");
+            GUI.Box(new Rect(8, 8, 300, 80), GUIContent.none);
+            DrawClock(session, 16, 11);
+            if (!client.HasActiveBinding) GUI.Label(new Rect(16, 29, 284, 20), "Keine Figur", _small);
             else if (isGuard)
             {
-                GUI.Label(new Rect(20, 52, 300, 20), $"Wärter  ·  Handschellen frei: {self.CuffsFree}");
-                GUI.Label(new Rect(20, 70, 300, 20), "Aufgabe: " + self.TaskHint);
-                GUI.Label(new Rect(20, 88, 300, 20), self.TransportNumber != 0 ? $"Transport: Häftling #{self.TransportNumber} → Haftzelle" : "Esc: Maus · Tab: Tagesplan", _small);
+                GUI.Label(new Rect(16, 29, 284, 20), $"Wärter · Handschellen frei: {self.CuffsFree}", _small);
+                GUI.Label(new Rect(16, 46, 284, 20), self.TaskHint, _duty);
+                GUI.Label(new Rect(16, 65, 284, 18), self.TransportNumber != 0 ? $"Transport: Häftling #{self.TransportNumber} → Haftzelle" : "H Hilfe · Tab Tagesplan · Esc Maus", _small);
             }
             else
             {
                 var number = player != null && player.OwnActor != null ? player.OwnActor.PrisonerNumber : 0;
-                GUI.Label(new Rect(20, 52, 300, 20), $"Häftling #{number}  ·  Strafleben: {self.Lives}  ·  {JobLabel(self.Job)}");
-                GUI.Label(new Rect(20, 70, 300, 20), "Pflicht: " + self.TaskHint);
+                GUI.Label(new Rect(16, 29, 284, 20), $"Häftling #{number} · Strafleben {self.Lives} · {JobLabel(self.Job)}", _small);
+                GUI.Label(new Rect(16, 46, 284, 20), self.TaskHint, _duty);
+                GUI.Label(new Rect(16, 65, 284, 18), "H Hilfe · Tab Tagesplan · Esc Maus", _small);
             }
 
             if (self.Custody != CustodyState.Free)
             {
                 var left = Mathf.Max(0f, self.CustodySecondsLeft - (float)(Time.unscaledTimeAsDouble - client.SelfReceivedAt));
                 var text = self.Custody == CustodyState.Cuffed ? "Gefesselt: du wirst abgeführt" : $"In Haft: noch {Mathf.CeilToInt(left)} s";
-                GUI.Label(new Rect(0, 120, Screen.width, 30), text, _big);
+                GUI.Label(new Rect(0, 120, W, 30), text, _big);
             }
 
-            if (player == null || !player.UiWantsCursor) GUI.Label(new Rect(Screen.width / 2f - 10, Screen.height / 2f - 12, 20, 24), "+", _center);
+            DrawGuidance(session);
+            if (player == null || !player.UiWantsCursor) GUI.Label(new Rect(W / 2f - 10, H / 2f - 12, 20, 24), "+", _center);
             DrawChannel(client);
             if (!isGuard) DrawInventory(client);
             DrawInteractionHint(session);
@@ -256,13 +311,13 @@ namespace ProjectPrison.Presentation.HUD
             UpdatePanelCursor();
 
             if (Time.unscaledTimeAsDouble - client.LastInteractResultTime < 2.5 && client.LastInteractResultTime > 0 && client.LastInteractResult.Result != InteractionResult.Accepted)
-                GUI.Label(new Rect(0, Screen.height - 110, Screen.width, 24), DescribeResult(client.LastInteractResult.Result), _center);
+                GUI.Label(new Rect(0, H - 110, W, 24), DescribeResult(client.LastInteractResult.Result), _center);
 
             if (player != null && player.ScheduleHeld) DrawSchedule(session);
 
             if (session.IsHost && player != null && !player.CursorLocked && !_panelOpen)
             {
-                var area = new Rect(Screen.width - 210, 10, 200, 90);
+                var area = new Rect(W - 210, 10, 200, 90);
                 GUILayout.BeginArea(area, GUI.skin.box);
                 GUILayout.Label("Host");
                 if (GUILayout.Button("Runde beenden")) session.RequestHostCommand(HostCommand.EndRound);
@@ -278,28 +333,27 @@ namespace ProjectPrison.Presentation.HUD
             var left = self.ChannelSecondsLeft - (float)(Time.unscaledTimeAsDouble - client.SelfReceivedAt);
             if (left <= 0f) return;
             var progress = Mathf.Clamp01(1f - left / self.ChannelDuration);
-            var rect = new Rect(Screen.width / 2f - 100, Screen.height / 2f + 50, 200, 16);
+            var rect = new Rect(W / 2f - 100, H / 2f + 50, 200, 16);
             GUI.Box(rect, GUIContent.none);
             GUI.Box(new Rect(rect.x, rect.y, rect.width * progress, rect.height), GUIContent.none);
-            GUI.Label(new Rect(0, rect.y + 16, Screen.width, 20), ChannelLabel(self), _small);
+            GUI.Label(new Rect(0, rect.y + 16, W, 20), ChannelLabel(self), _small);
         }
 
         private void DrawInventory(ClientState client)
         {
             var inventory = client.Inventory;
             if (inventory == null || inventory.RoundId != client.Match.RoundId) return;
-            const float w = 110, h = 34;
-            var x0 = Screen.width / 2f - inventory.Slots.Count * (w + 4) / 2f;
+            const float w = 96, h = 26;
+            var x0 = W / 2f - inventory.Slots.Count * (w + 4) / 2f;
             for (var i = 0; i < inventory.Slots.Count; i++)
             {
                 var slot = inventory.Slots[i];
-                var rect = new Rect(x0 + i * (w + 4), Screen.height - h - 10, w, h);
+                var rect = new Rect(x0 + i * (w + 4), H - h - 8, w, h);
                 var active = player != null && player.ActiveSlot == i;
                 GUI.Box(rect, GUIContent.none);
                 if (active) GUI.Box(rect, GUIContent.none);
                 GUI.Label(rect, $"{i + 1}  {(slot.Kind == ItemKind.None ? "–" : ItemCatalog.Name(slot.Kind))}{(active ? "  ◄" : string.Empty)}", _small);
             }
-            GUI.Label(new Rect(0, Screen.height - h - 30, Screen.width, 20), "1–5 Slot wählen · G ablegen", _small);
         }
 
         private void DrawInteractionHint(NetSession session)
@@ -318,7 +372,7 @@ namespace ProjectPrison.Presentation.HUD
                 else text = $"Häftling #{other.PrisonerNumber}" + (player.ActiveSlotHasItem(session.Client) ? "  ·  [E] Geben" : string.Empty) + "  ·  [F] Stehlen";
                 if (other.IsKnockedOutVisual) text += "  (bewusstlos)";
             }
-            if (text != null) GUI.Label(new Rect(0, Screen.height / 2f + 24, Screen.width, 24), text, _center);
+            if (text != null) GUI.Label(new Rect(0, H / 2f + 24, W, 24), text, _center);
         }
 
         private string PointHint(Interactable p, Role role)
@@ -361,8 +415,8 @@ namespace ProjectPrison.Presentation.HUD
                     var hitActor = hit.collider.GetComponentInParent<ActorNet>();
                     if (hitActor != actor && (player.OwnActor == null || hitActor != player.OwnActor)) continue;
                 }
-                var screen = cam.WorldToScreenPoint(head);
-                GUI.Label(new Rect(screen.x - 80, Screen.height - screen.y - 12, 160, 24), entry.DisplayName, _tag);
+                var screen = ToGui(cam.WorldToScreenPoint(head));
+                GUI.Label(new Rect(screen.x - 80, screen.y - 12, 160, 24), entry.DisplayName, _tag);
             }
         }
 
@@ -381,7 +435,7 @@ namespace ProjectPrison.Presentation.HUD
             if (view == null || view.Closed || view.RoundId != client.Match.RoundId) return;
             _panelOpen = true;
 
-            var area = new Rect(Screen.width - 380, 60, 370, 340);
+            var area = new Rect(W - 380, 60, 370, 340);
             GUILayout.BeginArea(area, GUI.skin.box);
             GUILayout.Label($"Kontrolle · Häftling #{view.PrisonerNumber}", _big);
             GUILayout.Label($"Zelle {view.Cell + 1} · Arbeit: {JobLabel(view.Job)}");
@@ -412,7 +466,7 @@ namespace ProjectPrison.Presentation.HUD
         private void DrawSchedule(NetSession session)
         {
             var m = session.Client.Match;
-            var area = new Rect(Screen.width / 2f - 260, 80, 520, 330);
+            var area = new Rect(W / 2f - 260, 80, 520, 330);
             GUILayout.BeginArea(area, GUI.skin.box);
             GUILayout.Label("Tagesplan", _big);
             var total = m.RoundTotalSeconds;
@@ -432,12 +486,12 @@ namespace ProjectPrison.Presentation.HUD
 
         private void DrawSpectator(NetSession session)
         {
-            GUI.Box(new Rect(10, 10, 360, 64), GUIContent.none);
-            DrawClock(session, 20, 14);
+            GUI.Box(new Rect(8, 8, 360, 48), GUIContent.none);
+            DrawClock(session, 16, 11);
             var outcome = session.Client.Self.Personal == PersonalOutcome.Escaped ? "Du bist entkommen" : "Du bist ausgeschieden";
             var target = player != null && player.SpectateTarget != null ? player.SpectateName : "niemand";
-            GUI.Label(new Rect(20, 52, 340, 20), $"{outcome} · Zuschauer · beobachtet: {target}", _small);
-            GUI.Label(new Rect(0, Screen.height - 40, Screen.width, 20), "Linke Maustaste oder Leertaste: nächster Spieler", _small);
+            GUI.Label(new Rect(16, 30, 340, 20), $"{outcome} · Zuschauer · beobachtet: {target}", _small);
+            GUI.Label(new Rect(0, H - 40, W, 20), "Linke Maustaste oder Leertaste: nächster Spieler", _small);
         }
 
         private void DrawExecution(NetSession session)
@@ -447,20 +501,20 @@ namespace ProjectPrison.Presentation.HUD
             {
                 var previous = GUI.color;
                 GUI.color = new Color(1f, 1f, 1f, 0.45f * (1f - Mathf.Abs(t - 1.7f) / 0.3f));
-                GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(0, 0, W, H), Texture2D.whiteTexture);
                 GUI.color = previous;
             }
             var numbers = session.Client.Match.ExecutionNumbers ?? System.Array.Empty<ushort>();
             var who = string.Join(", ", numbers.Select(n => "#" + n));
-            GUI.Label(new Rect(0, 60, Screen.width, 50), "Elektrischer Stuhl", _huge);
-            GUI.Label(new Rect(0, 110, Screen.width, 30), $"Häftling {who} hat keine Strafleben mehr und scheidet aus.", _big);
-            GUI.Label(new Rect(0, Screen.height - 60, Screen.width, 24), "Die Rundenzeit ist angehalten.", _center);
+            GUI.Label(new Rect(0, 60, W, 50), "Elektrischer Stuhl", _huge);
+            GUI.Label(new Rect(0, 110, W, 30), $"Häftling {who} hat keine Strafleben mehr und scheidet aus.", _big);
+            GUI.Label(new Rect(0, H - 60, W, 24), "Die Rundenzeit ist angehalten.", _center);
         }
 
         private void DrawResults(NetSession session)
         {
             var client = session.Client;
-            var area = new Rect(Screen.width / 2f - 240, Screen.height / 2f - 170, 480, 340);
+            var area = new Rect(W / 2f - 240, H / 2f - 170, 480, 340);
             GUILayout.BeginArea(area, GUI.skin.box);
             GUILayout.Label("Rundenende", _big);
             GUILayout.Label(OutcomeLabel(client.Match.Outcome), _center);
@@ -487,7 +541,7 @@ namespace ProjectPrison.Presentation.HUD
         {
             var client = session.Client;
             if (string.IsNullOrEmpty(client.LastNotice) || Time.unscaledTimeAsDouble - client.LastNoticeTime > 6) return;
-            GUI.Label(new Rect(0, Screen.height - 80, Screen.width, 24), client.LastNotice, _center);
+            GUI.Label(new Rect(0, H - 80, W, 24), client.LastNotice, _center);
         }
 
         // ---------------------------------------------------------------- helpers
@@ -501,6 +555,9 @@ namespace ProjectPrison.Presentation.HUD
             _huge = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 36, fontStyle = FontStyle.Bold };
             _tag = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 14, fontStyle = FontStyle.Bold };
             _tag.normal.textColor = new Color(0.6f, 1f, 0.6f);
+            _duty = new GUIStyle(GUI.skin.label) { fontSize = 13, fontStyle = FontStyle.Bold, clipping = TextClipping.Clip };
+            _duty.normal.textColor = new Color(1f, 0.85f, 0.25f);
+            _richSmall = new GUIStyle(GUI.skin.label) { fontSize = 13, richText = true };
         }
 
         private static string Format(double seconds)

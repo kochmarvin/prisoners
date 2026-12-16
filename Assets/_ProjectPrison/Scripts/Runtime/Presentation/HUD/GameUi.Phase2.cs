@@ -31,21 +31,21 @@ namespace ProjectPrison.Presentation.HUD
             {
                 var previous = GUI.color;
                 GUI.color = new Color(0f, 0f, 0f, 0.45f);
-                GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(0, 0, W, H), Texture2D.whiteTexture);
                 GUI.color = previous;
-                GUI.Label(new Rect(0, 150, Screen.width, 26), "Stromausfall", _center);
+                GUI.Label(new Rect(0, 150, W, 26), "Stromausfall", _center);
             }
             if (match.AlarmActive)
             {
                 var blink = Mathf.Repeat(Time.unscaledTime, 1f) < 0.6f;
                 var previous = GUI.contentColor;
                 GUI.contentColor = blink ? new Color(1f, 0.25f, 0.2f) : Color.white;
-                GUI.Label(new Rect(0, 60, Screen.width, 34), "ALARM", _huge);
+                GUI.Label(new Rect(0, 60, W, 34), "ALARM", _huge);
                 GUI.contentColor = previous;
-                GUI.Label(new Rect(0, 96, Screen.width, 22), client.MyRole == Role.Guard ? "Alle Häftlinge in die Zellen" : "Zurück in deine Zelle", _center);
+                GUI.Label(new Rect(0, 96, W, 22), client.MyRole == Role.Guard ? "Alle Häftlinge in die Zellen" : "Zurück in deine Zelle", _center);
             }
 
-            if (client.Self.KnockedOut) GUI.Label(new Rect(0, Screen.height / 2f - 60, Screen.width, 34), "Bewusstlos", _huge);
+            if (client.Self.KnockedOut) GUI.Label(new Rect(0, H / 2f - 60, W, 34), "Bewusstlos", _huge);
 
             DrawHintBoard(session);
             DrawVoiceIndicator();
@@ -77,7 +77,7 @@ namespace ProjectPrison.Presentation.HUD
             if (set == null || client.RecordsRound != client.Match.RoundId) return;
             _panelOpen = true;
 
-            var area = new Rect(Screen.width / 2f - 420, 132, 840, Screen.height - 180);
+            var area = new Rect(W / 2f - 420, 132, 840, H - 180);
             GUILayout.BeginArea(area, GUI.skin.box);
             GUILayout.Label("Häftlingsakten", _big);
             if (!string.IsNullOrEmpty(set.AdministrationNote)) GUILayout.Label(set.AdministrationNote, _small);
@@ -120,9 +120,9 @@ namespace ProjectPrison.Presentation.HUD
             if (cam == null) return;
             _panelOpen = true;
 
-            var w = Mathf.Min(760f, Screen.width - 40f, (Screen.height - 220f) * 16f / 9f);
+            var w = Mathf.Min(760f, W - 40f, (H - 220f) * 16f / 9f);
             var h = w * 9f / 16f;
-            var area = new Rect(Screen.width / 2f - w / 2f, 132, w, h + 70);
+            var area = new Rect(W / 2f - w / 2f, 132, w, h + 70);
             GUI.Box(area, GUIContent.none);
             var view = new Rect(area.x + 6, area.y + 30, w - 12, h);
             GUI.Label(new Rect(area.x + 10, area.y + 4, w - 20, 22), $"Kamera {index + 1}: {cam.label}");
@@ -189,7 +189,7 @@ namespace ProjectPrison.Presentation.HUD
             if ((mask & (1 << (int)RouteId.Coop)) != 0) lines.Add("Hoftor: Schalter in Werkstatt und Kantine prüfen.");
             if (lines.Count == 0) lines.Add("Keine Aushänge.");
             var h = 34 + lines.Count * 22;
-            var area = new Rect(Screen.width / 2f - 260, Screen.height / 2f + 60, 520, h);
+            var area = new Rect(W / 2f - 260, H / 2f + 60, 520, h);
             GUI.Box(area, GUIContent.none);
             GUI.Label(new Rect(area.x + 10, area.y + 4, area.width - 20, 22), "Aushang");
             for (var i = 0; i < lines.Count; i++) GUI.Label(new Rect(area.x + 10, area.y + 28 + i * 22, area.width - 20, 22), lines[i], _small);
@@ -233,7 +233,7 @@ namespace ProjectPrison.Presentation.HUD
             else if (_voice.IsTransmitting) text = _voice.MicrophoneStatus == "kein Mikrofon" ? "Kein Mikrofon gefunden" : "Funk: du sprichst";
             else if (speaking > 0) text = speaking == 1 ? "Funk: 1 Stimme" : $"Funk: {speaking} Stimmen";
             else text = "V halten: Funk · M: stumm";
-            GUI.Label(new Rect(14, Screen.height - 30, 320, 22), text, _small);
+            GUI.Label(new Rect(14, H - 30, 320, 22), text, _small);
         }
     }
 }

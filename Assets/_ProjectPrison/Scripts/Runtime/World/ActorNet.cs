@@ -29,9 +29,12 @@ namespace ProjectPrison.World
 
         [SerializeField] private Renderer[] bodyRenderers = Array.Empty<Renderer>();
         [SerializeField] private Renderer[] skinRenderers = Array.Empty<Renderer>();
+        /// <summary>Uniform parts only guards wear (cap). Same prefab for every figure, toggled by the visible role.</summary>
+        [SerializeField] private Renderer[] guardRenderers = Array.Empty<Renderer>();
+        /// <summary>Uncoloured details (visor). Only hidden from the own first-person camera.</summary>
+        [SerializeField] private Renderer[] detailRenderers = Array.Empty<Renderer>();
         [SerializeField] private Transform visualRoot;
         [SerializeField] private Renderer cuffMarker;
-        [SerializeField] private ActorLook look;
 
         private readonly NetworkVariable<ushort> _actorId = new NetworkVariable<ushort>();
         private readonly NetworkVariable<byte> _visibleRole = new NetworkVariable<byte>();
@@ -52,6 +55,7 @@ namespace ProjectPrison.World
         private ushort _pendingNumber;
         private byte _pendingAppearance;
         private MaterialPropertyBlock _block;
+        private float _down;
 
         public ushort ActorId => _actorId.Value;
         public Role VisibleRole => (Role)_visibleRole.Value;
@@ -157,7 +161,8 @@ namespace ProjectPrison.World
             var mode = hidden ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.On;
             foreach (var r in bodyRenderers) if (r) r.shadowCastingMode = mode;
             foreach (var r in skinRenderers) if (r) r.shadowCastingMode = mode;
-            if (look != null) look.SetShadowsOnly(hidden);
+            foreach (var r in guardRenderers) if (r) r.shadowCastingMode = mode;
+            foreach (var r in detailRenderers) if (r) r.shadowCastingMode = mode;
             if (cuffMarker) cuffMarker.shadowCastingMode = mode;
         }
 
@@ -190,16 +195,12 @@ namespace ProjectPrison.World
 
         private void ApplyVisuals()
         {
-            if (look != null)
-            {
-                look.Apply(VisibleRole, _appearance.Value);
-                return;
-            }
             _block ??= new MaterialPropertyBlock();
             var uniform = VisibleRole == Role.Guard ? GuardUniform : InmateUniform;
             var skin = SkinTones[_appearance.Value % SkinTones.Length];
             SetColor(bodyRenderers, uniform);
             SetColor(skinRenderers, skin);
+            foreach (var r in guardRenderers) if (r) r.enabled = VisibleRole == Role.Guard;
         }
 
         private void SetColor(Renderer[] renderers, Color color)
@@ -213,9 +214,20 @@ namespace ProjectPrison.World
             }
         }
 
+        /// <summary>Block figures tip over while knocked out (CMB-01 stand-in for a ragdoll), same for humans and NPCs.</summary>
+        private void Update()
+        {
+            if (!visualRoot) return;
+            var target = IsSpawned && _knockedOut.Value ? 1f : 0f;
+            if (Mathf.Approximately(_down, target)) return;
+            _down = Mathf.MoveTowards(_down, target, Time.deltaTime * 4f);
+            visualRoot.localRotation = Quaternion.Euler(-88f * _down, 0f, 0f);
+            visualRoot.localPosition = new Vector3(0f, 0.2f * _down, -0.9f * _down);
+        }
+
         private void ApplyCrouchVisual(bool crouched)
         {
-            if (!visualRoot || look != null) return;
+            if (!visualRoot) return;
             visualRoot.localScale = new Vector3(1f, crouched ? 0.62f : 1f, 1f);
         }
     }

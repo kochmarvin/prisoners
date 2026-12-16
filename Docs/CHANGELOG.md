@@ -1,5 +1,27 @@
 # Änderungsprotokoll
 
+## 2026-12-09 · Spielbare Blockwelt (D-045)
+
+### Umfang
+Karte und Figuren aus farbigen Blöcken statt Synty-Assets, Raumschilder, Wegpunkt zur Pflichtaufgabe, Rollen-Einführung (H), wählbare Rundenlänge im Testbuild. Zwei Fehler für Mac-Tests behoben.
+
+### Neue Dateien
+- `Scripts/Editor/PrototypeBuilder.BlockPrison.cs` (ersetzt `PrototypeBuilder.SyntyPrison.cs`), `Scripts/Runtime/World/RoomSign.cs`, `Scripts/Runtime/Presentation/HUD/GameUi.Guidance.cs`.
+
+### Geänderte Dateien
+- `PrototypeBuilder.cs`: Flachfarben-Materialien, Blockfigur im Actor-Prefab. Configs werden nach `NewScene` neu geladen, weil `NewScene` sie entlädt. Dadurch waren `lobbyConfig` und `balanceConfig` in `Bootstrap.unity` leer: Lobbys verlangten 4 Spieler, und die Balance-Werte aus dem Asset galten nicht.
+- `ActorNet`: Wärter-Teile (Mütze), Umkippen bei Knockout. `ActorLook.cs` und `ProceduralHumanoid.cs` entfernt.
+- `ServerMatch.Rules`: Pflicht liefert zusätzlich ein Ziel (Aufgabenpunkt oder Zone). Klarere Texte („Essen erledigt – bleib in der Kantine“, „Freizeit – Zeit für Fluchtpläne“). `SelfStatus` um `DutyTask`/`DutyZone` erweitert, Protokoll `pp-blocks-1`.
+- `GameUi`: Wegpunkt, Schilder, Hilfe, Hinweis „H: Hilfe“, Rundenlänge in der Lobby.
+- `GameUi` skaliert: Das gesamte UI wird auf eine Referenzhöhe von 800 px skaliert (`GUI.matrix`), Bildschirmprojektionen (Schilder, Nametags, Wegpunkt) rechnen in UI-Einheiten. Die UI-Größe ist zusätzlich in 6 Stufen von 75 bis 150 % einstellbar (Regler unten rechts im Menü und bei freier Maus, gespeichert in `PlayerPrefs`). Das HUD ist kompakter: Statusbox 300×80, Pflicht gelb hervorgehoben, kleinere Inventarleiste.
+- `SteamService`: setzt `SteamAppId` (480), falls nicht gesetzt. Steamworks.NET kopiert `steam_appid.txt` nur für Windows/Linux, ein aus dem Finder gestartetes Mac-Spiel hätte Steam nicht initialisiert.
+- Szenen, Prefabs, NavMesh neu gebaut.
+
+### Offene Risiken
+- Synty-Ordner liegt weiter im Projekt, wird aber nicht mehr referenziert und landet nicht im Build.
+- Schilder sind IMGUI-Overlays mit Sichtprüfung. Bei vielen gleichzeitig sichtbaren Schildern sind Überlappungen möglich.
+- Echte Steam-Verbindung zwischen zwei Rechnern weiterhin ungetestet.
+
 ## 2026-12-04 · Phase 2 – Vertical Slice (MVP B), Low-Poly
 
 ### Umfang

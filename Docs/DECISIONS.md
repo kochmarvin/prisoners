@@ -253,3 +253,13 @@ Alle Entscheidungen sind für Phase 0 getroffen und können mit dem Auftraggeber
 - `UnityTransport.DebugSimulator` ist in NGO 2.14 wirkungslos. Ersatz: `com.unity.multiplayer.tools` 2.2.12, Komponente `NetworkSimulator`, gesetzt über `-ppNetSim <Latenz ms> <Jitter ms> <Verlust %>`.
 - NGO baut die Simulator-Stufe nur mit dem Scripting-Define `UNITY_MP_TOOLS_NETSIM_IMPLEMENTATION_ENABLED` in die Pipeline. Es ist für Standalone gesetzt. Ohne Parameter wirkt die Stufe nicht, **vor einem Release-Build muss das Define trotzdem entfernt werden**.
 - Nachweis im Bericht über die gemessene RTT der Clients.
+
+## D-045 · Spielbare Blockwelt statt Synty-Optik (ART-01, MAP-02, UI-01)
+
+- Auftraggeberentscheidung (2026-12-09): Das Spiel soll spielbar sein, ohne Assets, nur mit farbigen Blöcken.
+- Karte (`PrototypeBuilder.BlockPrison.cs`, ersetzt `PrototypeBuilder.SyntyPrison.cs`) mit unverändertem Grundriss, damit NPC-Punkte, Anker, Bot-Routen und Tests gültig bleiben. Jeder Raum hat eine eigene Bodenfarbe. Keine Decken, damit Innenräume hell und lesbar bleiben. Wände, Möbel, Türen und Interaktionspunkte sind Würfel.
+- Figuren sind Blockfiguren (Beine, Rumpf, Arme, Kopf, Visier für die Blickrichtung, Mütze nur bei Wärtern). Häftlinge orange, Wärter blau, Hautton aus dem Aussehen. Menschen und NPCs nutzen denselben Code. Bewusstlose Figuren kippen um. `ActorLook` und `ProceduralHumanoid` entfernt.
+- Orientierung: `RoomSign` (Raumschilder über Durchgängen und in Räumen, Zellennummern, kleine Beschriftungen an Interaktionspunkten). Das HUD zeichnet sie nur bei Sichtkontakt.
+- Pflicht-Wegpunkt: Der Host schickt im privaten `SelfStatus` das Ziel der aktuellen Routinepflicht mit (`DutyTask` oder `DutyZone`). Das HUD zeigt dorthin. Laut UI-01/ESC-06 gibt es keinen Marker zu Ausgängen, Routen oder anderen Figuren und keine Minimap. Protokoll `pp-blocks-1`.
+- Rollen-Einführung: 25 s zu Rundenbeginn, danach mit H ein- und ausblendbar (GDD 14 PROPOSAL „kurze kontextsensitive Erklärungen“).
+- Testbuilds: Der Host kann in der Lobby die Rundenlänge wählen (8/15/25 Min, nur mit `DevAllowShortRounds`).

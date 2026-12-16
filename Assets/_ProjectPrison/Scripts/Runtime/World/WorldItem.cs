@@ -71,8 +71,10 @@ namespace ProjectPrison.World
             body.GetPropertyBlock(block);
             block.SetColor(BaseColorId, ColorOf(Kind));
             body.SetPropertyBlock(block);
-            var scale = Kind == ItemKind.Broom ? new Vector3(0.12f, 0.12f, 1.2f) : Kind == ItemKind.Tray ? new Vector3(0.45f, 0.05f, 0.32f) : new Vector3(0.18f, 0.18f, 0.18f);
+            var scale = Kind == ItemKind.Broom ? new Vector3(0.12f, 0.12f, 1.2f) : Kind == ItemKind.Tray ? new Vector3(0.45f, 0.05f, 0.32f) : new Vector3(0.22f, 0.22f, 0.22f);
             body.transform.localScale = scale;
+            // The item position is its resting point: lift the body so it sits on the floor instead of half inside it.
+            body.transform.localPosition = new Vector3(0f, scale.y * 0.5f + 0.04f, 0f);
         }
 
         public static Color ColorOf(ItemKind kind)
@@ -80,6 +82,7 @@ namespace ProjectPrison.World
             switch (kind)
             {
                 case ItemKind.VentToken: return new Color(0.15f, 0.45f, 1f);
+                case ItemKind.MaintToken: return new Color(1f, 0.15f, 0.1f);
                 case ItemKind.Broom: return new Color(0.55f, 0.38f, 0.2f);
                 case ItemKind.Tray: return new Color(0.75f, 0.75f, 0.78f);
                 default: return Color.white;

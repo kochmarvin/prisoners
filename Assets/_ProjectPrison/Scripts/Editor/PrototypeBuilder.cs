@@ -94,20 +94,31 @@ namespace ProjectPrison.EditorTools
             return asset;
         }
 
+        /// <summary>Flat colours only (no textures, no third-party assets). Every room has its own floor colour.</summary>
         internal sealed class Materials
         {
-            public readonly Material Floor = Mat("Graybox_Floor", new Color(0.55f, 0.55f, 0.56f));
-            public readonly Material Wall = Mat("Graybox_Wall", new Color(0.78f, 0.77f, 0.74f));
+            public readonly Material Floor = Mat("Graybox_Floor", new Color(0.62f, 0.62f, 0.64f));
+            public readonly Material Wall = Mat("Graybox_Wall", new Color(0.9f, 0.88f, 0.84f));
+            public readonly Material OuterWall = Mat("Graybox_OuterWall", new Color(0.55f, 0.56f, 0.6f));
+            public readonly Material Glass = Mat("Graybox_Glass", new Color(0.55f, 0.8f, 0.95f));
             public readonly Material Accent = Mat("Graybox_Accent", new Color(0.35f, 0.38f, 0.45f));
-            public readonly Material Yard = Mat("Graybox_Yard", new Color(0.42f, 0.5f, 0.36f));
-            public readonly Material Security = Mat("Graybox_Security", new Color(0.3f, 0.36f, 0.5f));
-            public readonly Material Canteen = Mat("Graybox_Canteen", new Color(0.62f, 0.55f, 0.45f));
-            public readonly Material Workshop = Mat("Graybox_Workshop", new Color(0.5f, 0.45f, 0.38f));
-            public readonly Material Showers = Mat("Graybox_Showers", new Color(0.55f, 0.65f, 0.7f));
-            public readonly Material RollCall = Mat("Graybox_RollCall", new Color(0.85f, 0.8f, 0.3f));
-            public readonly Material Danger = Mat("Graybox_Danger", new Color(0.55f, 0.2f, 0.2f));
+            public readonly Material Ground = Mat("Graybox_Ground", new Color(0.36f, 0.55f, 0.3f));
+            public readonly Material Yard = Mat("Graybox_Yard", new Color(0.55f, 0.72f, 0.42f));
+            public readonly Material Dirt = Mat("Graybox_Dirt", new Color(0.55f, 0.42f, 0.3f));
+            public readonly Material Hall = Mat("Graybox_Hall", new Color(0.78f, 0.78f, 0.8f));
+            public readonly Material Cells = Mat("Graybox_Cells", new Color(0.45f, 0.55f, 0.75f));
+            public readonly Material Security = Mat("Graybox_Security", new Color(0.2f, 0.35f, 0.75f));
+            public readonly Material Canteen = Mat("Graybox_Canteen", new Color(0.98f, 0.6f, 0.2f));
+            public readonly Material Workshop = Mat("Graybox_Workshop", new Color(0.9f, 0.78f, 0.3f));
+            public readonly Material Showers = Mat("Graybox_Showers", new Color(0.35f, 0.85f, 0.9f));
+            public readonly Material Infirmary = Mat("Graybox_Infirmary", new Color(0.95f, 0.65f, 0.75f));
+            public readonly Material Execution = Mat("Graybox_Execution", new Color(0.45f, 0.25f, 0.55f));
+            public readonly Material RollCall = Mat("Graybox_RollCall", new Color(1f, 0.88f, 0.2f));
+            public readonly Material Danger = Mat("Graybox_Danger", new Color(0.8f, 0.2f, 0.2f));
             public readonly Material Door = Mat("Graybox_Door", new Color(0.25f, 0.27f, 0.3f));
+            public readonly Material Furniture = Mat("Graybox_Furniture", new Color(0.6f, 0.45f, 0.3f));
             public readonly Material Character = Mat("Character_Base", Color.white);
+            public readonly Material Cap = Mat("Character_Cap", new Color(0.08f, 0.1f, 0.2f));
             public readonly Material Indicator = Mat("Interactable_Indicator", Color.gray);
             public readonly Material Visor = Mat("Character_Visor", new Color(0.12f, 0.12f, 0.12f));
             public readonly Material Item = Mat("Item_Base", Color.white);
@@ -165,49 +176,32 @@ namespace ProjectPrison.EditorTools
             root.AddComponent<ActorMotor>();
             var actor = root.AddComponent<ActorNet>();
 
+            // Block figure: uniform (body, arms, legs), skin (head), visor showing the facing, guard cap.
             var visual = new GameObject("Visual").transform;
             visual.SetParent(root.transform, false);
+            var legs = Primitive(PrimitiveType.Cube, "Legs", visual, new Vector3(0f, 0.36f, 0f), new Vector3(0.48f, 0.72f, 0.3f), mats.Character, false);
+            var torso = Primitive(PrimitiveType.Cube, "Torso", visual, new Vector3(0f, 1.08f, 0f), new Vector3(0.6f, 0.74f, 0.36f), mats.Character, false);
+            var armL = Primitive(PrimitiveType.Cube, "Arm_L", visual, new Vector3(-0.39f, 1.06f, 0f), new Vector3(0.16f, 0.7f, 0.22f), mats.Character, false);
+            var armR = Primitive(PrimitiveType.Cube, "Arm_R", visual, new Vector3(0.39f, 1.06f, 0f), new Vector3(0.16f, 0.7f, 0.22f), mats.Character, false);
+            var head = Primitive(PrimitiveType.Cube, "Head", visual, new Vector3(0f, 1.66f, 0f), new Vector3(0.38f, 0.38f, 0.38f), mats.Character, false);
+            var visor = Primitive(PrimitiveType.Cube, "Visor", visual, new Vector3(0f, 1.7f, 0.19f), new Vector3(0.3f, 0.08f, 0.02f), mats.Visor, false);
+            var cap = Primitive(PrimitiveType.Cube, "Cap", visual, new Vector3(0f, 1.89f, 0f), new Vector3(0.42f, 0.1f, 0.42f), mats.Cap, false);
+            var brim = Primitive(PrimitiveType.Cube, "Cap_Brim", visual, new Vector3(0f, 1.85f, 0.26f), new Vector3(0.42f, 0.04f, 0.14f), mats.Cap, false);
             var cuffs = Primitive(PrimitiveType.Cube, "Cuffs", visual, new Vector3(0f, 0.95f, 0.28f), new Vector3(0.3f, 0.08f, 0.1f), mats.Cuffs, false);
             cuffs.GetComponent<Renderer>().enabled = false;
 
-            var look = root.AddComponent<ActorLook>();
-            var lookSo = new SerializedObject(look);
-            lookSo.FindProperty("characterPrefab").objectReferenceValue = SyntyPrefab("SM_Gen_Chr_Jumpsuit_Male_01");
-            lookSo.FindProperty("beardPrefab").objectReferenceValue = SyntyPrefab("SM_Gen_Chr_Attach_Beard_01");
-            lookSo.FindProperty("guardHatPrefab").objectReferenceValue = SyntyPrefab("SM_Gen_Chr_Attach_Hat_01");
-            lookSo.FindProperty("guardHeadsetPrefab").objectReferenceValue = SyntyPrefab("SM_Gen_Chr_Attach_Headset_01");
-            lookSo.FindProperty("modelParent").objectReferenceValue = visual;
-            lookSo.ApplyModifiedPropertiesWithoutUndo();
-
-            var humanoid = root.AddComponent<ProceduralHumanoid>();
-            var humanoidSo = new SerializedObject(humanoid);
-            humanoidSo.FindProperty("look").objectReferenceValue = look;
-            humanoidSo.FindProperty("actor").objectReferenceValue = actor;
-            humanoidSo.ApplyModifiedPropertiesWithoutUndo();
-
             var so = new SerializedObject(actor);
-            SetArray(so.FindProperty("bodyRenderers"), new Object[0]);
-            SetArray(so.FindProperty("skinRenderers"), new Object[0]);
+            SetArray(so.FindProperty("bodyRenderers"), new Object[] { legs.GetComponent<Renderer>(), torso.GetComponent<Renderer>(), armL.GetComponent<Renderer>(), armR.GetComponent<Renderer>() });
+            SetArray(so.FindProperty("skinRenderers"), new Object[] { head.GetComponent<Renderer>() });
+            SetArray(so.FindProperty("guardRenderers"), new Object[] { cap.GetComponent<Renderer>(), brim.GetComponent<Renderer>() });
+            SetArray(so.FindProperty("detailRenderers"), new Object[] { visor.GetComponent<Renderer>() });
             so.FindProperty("visualRoot").objectReferenceValue = visual;
             so.FindProperty("cuffMarker").objectReferenceValue = cuffs.GetComponent<Renderer>();
-            so.FindProperty("look").objectReferenceValue = look;
             so.ApplyModifiedPropertiesWithoutUndo();
 
             var prefab = PrefabUtility.SaveAsPrefabAsset(root, PrefabDir + "/Characters/Actor.prefab");
             Object.DestroyImmediate(root);
             return prefab.GetComponent<ActorNet>();
-        }
-
-        /// <summary>Loads a Synty prefab by exact file name (Synty assets are referenced, never modified).</summary>
-        private static GameObject SyntyPrefab(string name)
-        {
-            foreach (var guid in AssetDatabase.FindAssets(name + " t:Prefab", new[] { "Assets/Synty" }))
-            {
-                var path = AssetDatabase.GUIDToAssetPath(guid);
-                if (Path.GetFileNameWithoutExtension(path) == name) return AssetDatabase.LoadAssetAtPath<GameObject>(path);
-            }
-            Debug.LogWarning($"[PrototypeBuilder] Synty prefab '{name}' not found.");
-            return null;
         }
 
         private static WorldItem BuildItemPrefab(Materials mats)
@@ -250,6 +244,9 @@ namespace ProjectPrison.EditorTools
         private static string BuildBootstrapScene(LobbyConfig lobbyConfig, BalanceConfig balanceConfig, ActorNet actorPrefab, WorldItem itemPrefab, NetworkPrefabsList prefabList)
         {
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            // NewScene unloads assets no scene references yet, which left both config fields empty: load them again.
+            lobbyConfig = LoadOrCreate<LobbyConfig>(ContentDir + "/LobbyConfig.asset");
+            balanceConfig = LoadOrCreate<BalanceConfig>(ContentDir + "/BalanceConfig.asset");
             var session = new GameObject("Session");
             var transport = session.AddComponent<UnityTransport>();
             var network = session.AddComponent<NetworkManager>();
@@ -313,7 +310,7 @@ namespace ProjectPrison.EditorTools
 
         // ------------------------------------------------------------------ prison graybox
 
-        private static string BuildPrisonScene(Materials m) => BuildSyntyPrison(m);
+        private static string BuildPrisonScene(Materials m) => BuildBlockPrison(m);
 
         private static void Zone(Transform parent, ZoneKind kind, int cell, Vector3 center, Vector3 size)
         {

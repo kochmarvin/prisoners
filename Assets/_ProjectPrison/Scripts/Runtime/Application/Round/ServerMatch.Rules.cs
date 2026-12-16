@@ -365,7 +365,9 @@ namespace ProjectPrison.Services.Round
                 Job = rt.Job,
                 Cell = (sbyte)rt.Cell,
                 SpectatorMode = rt.Record.Terminal == TerminalState.Escaped || rt.Record.Terminal == TerminalState.Eliminated,
-                TaskHint = TaskHint(rt),
+                TaskHint = TaskHint(rt, out var dutyTask, out var dutyZone),
+                DutyTask = dutyTask,
+                DutyZone = dutyZone,
                 CameraIndex = _round.CameraViewers.TryGetValue(rt.Id, out var cameraIndex) ? (sbyte)cameraIndex : (sbyte)-1,
                 KnockedOut = _round.Combat.IsKnockedOut(rt.Id, now),
             };
@@ -388,41 +390,85 @@ namespace ProjectPrison.Services.Round
             _send(NetMsg.Self, rt.Connection, w => status.Write(w));
         }
 
-        /// <summary>UI-01 "Pflichtaufgabe": the next routine step, no hint about routes or suspicion.</summary>
-        private string TaskHint(ActorRuntime rt)
+        /// <summary>
+        /// UI-01 "Pflichtaufgabe": the next routine step, no hint about routes or suspicion. The duty target (task point
+        /// or zone) lets the own HUD point at that routine step; it never names exits or other actors.
+        /// </summary>
+        private string TaskHint(ActorRuntime rt, out TaskKind dutyTask, out ZoneKind dutyZone)
         {
+            dutyTask = TaskKind.None;
+            dutyZone = ZoneKind.None;
             if (rt.Record.Terminal != TerminalState.None) return string.Empty;
             EnsureTaskPhase(rt);
             var index = _round.Schedule.IndexAt(ActiveNow);
             var phase = DaySchedule.Order[index];
             if (rt.Role == Role.Guard)
             {
-                if (_round.ToiletClogged) return "Störung: verstopfte Toilette (Duschraum)";
-                if (_round.CameraOfflineMask != 0 || _round.PowerOutUntil > ActiveNow) return "Störung: Technik im Sicherheitsbüro prüfen (Sicherungskasten)";
-                if (DaySchedule.IsRollCall(phase)) return _round.RollCall.IsChecked(index) ? "Patrouille und Kontrollen" : "Appell prüfen (Tafel im Hof)";
-                if (phase == DayPhase.Work || phase == DayPhase.FreeTime) return rt.Done.Contains(TaskKind.FacilityCheck) ? "Patrouille und Kontrollen" : "Anlage prüfen (Sicherheitsbüro)";
+                if (_round.ToiletClogged)
+                {
+                    dutyTask = TaskKind.Repair;
+                    return "Störung: verstopfte Toilette (Duschraum)";
+                }
+                if (_round.CameraOfflineMask != 0 || _round.PowerOutUntil > ActiveNow)
+                {
+                    dutyZone = ZoneKind.Security;
+                    return "Störung: Technik im Sicherheitsbüro prüfen (Sicherungskasten)";
+                }
+                if (DaySchedule.IsRollCall(phase))
+                {
+                    if (_round.RollCall.IsChecked(index)) return "Patrouille und Kontrollen";
+                    dutyTask = TaskKind.RollCallCheck;
+                    return "Appell prüfen (Tafel im Hof)";
+                }
+                if (phase == DayPhase.Work || phase == DayPhase.FreeTime)
+                {
+                    if (rt.Done.Contains(TaskKind.FacilityCheck)) return "Patrouille und Kontrollen";
+                    dutyTask = TaskKind.FacilityCheck;
+                    return "Anlage prüfen (Sicherheitsbüro)";
+                }
                 if (phase == DayPhase.Night) return "Nachtruhe überwachen";
+                dutyZone = ZoneKind.Canteen;
                 return "Kantine beaufsichtigen";
             }
             var present = _round.RollCall.WasPresent(index, rt.Id);
             switch (phase)
             {
                 case DayPhase.MorningRollCall:
-                    if (!present) return "Zum Appell auf den Hof";
-                    return rt.Done.Contains(TaskKind.MakeBed) ? "Frei bis zum Frühstück" : $"Bett machen (Zelle {rt.Cell + 1})";
+                    if (!present)
+                    {
+                        dutyZone = ZoneKind.RollCall;
+                        return "Zum Appell auf den Hof (gelbe Fläche)";
+                    }
+                    if (rt.Done.Contains(TaskKind.MakeBed)) return "Frei bis zum Frühstück";
+                    dutyTask = TaskKind.MakeBed;
+                    return $"Bett machen (Zelle {rt.Cell + 1})";
                 case DayPhase.Breakfast:
                 case DayPhase.Lunch:
-                    return rt.Done.Contains(TaskKind.GetFood) ? "Essenszeit" : "Essen abholen (Kantine)";
+                    if (rt.Done.Contains(TaskKind.GetFood))
+                    {
+                        dutyZone = ZoneKind.Canteen;
+                        return "Essen erledigt – bleib in der Kantine";
+                    }
+                    dutyTask = TaskKind.GetFood;
+                    return "Essen abholen (Kantine)";
                 case DayPhase.Work:
                     var task = TaskFor(rt.Job);
-                    if (rt.Done.Contains(task)) return "Arbeit erledigt";
+                    if (rt.Done.Contains(task)) return "Arbeit erledigt – frei bewegen";
+                    dutyTask = task;
                     return rt.Job == JobAssignment.Kitchen ? "Arbeit: Küche (Herd in der Kantine)" : rt.Job == JobAssignment.Workshop ? "Arbeit: Werkstatt (Werkbank)" : "Arbeit: Reinigung (Putzstelle)";
                 case DayPhase.FreeTime:
-                    return "Freizeit";
+                    return "Freizeit – Zeit für Fluchtpläne";
                 case DayPhase.EveningRollCall:
-                    if (!present) return "Zum Abendappell auf den Hof";
-                    return rt.Done.Contains(TaskKind.GetFood) ? "Abendessen erledigt" : "Abendessen abholen (Kantine)";
+                    if (!present)
+                    {
+                        dutyZone = ZoneKind.RollCall;
+                        return "Zum Abendappell auf den Hof (gelbe Fläche)";
+                    }
+                    if (rt.Done.Contains(TaskKind.GetFood)) return "Abendessen erledigt";
+                    dutyTask = TaskKind.GetFood;
+                    return "Abendessen abholen (Kantine)";
                 default:
+                    dutyZone = ZoneKind.Cell;
                     return $"Nachtruhe: in deine Zelle ({rt.Cell + 1})";
             }
         }

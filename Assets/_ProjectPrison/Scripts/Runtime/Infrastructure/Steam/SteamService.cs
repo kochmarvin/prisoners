@@ -30,6 +30,8 @@ namespace ProjectPrison.Infrastructure.Steam
         public const string CodeKey = "pp_code";
         public const string NameKey = "pp_name";
         public const string HostKey = "pp_host";
+        /// <summary>Steam test app id (Spacewar), same value as steam_appid.txt.</summary>
+        public const string DevAppId = "480";
 
         public bool IsInitialized { get; private set; }
         public string LastError { get; private set; }
@@ -59,6 +61,10 @@ namespace ProjectPrison.Infrastructure.Steam
             if (IsInitialized) return true;
             try
             {
+                // Steamworks.NET copies steam_appid.txt only for Windows/Linux, and a Finder-launched .app runs with
+                // cwd "/". Steam reads the app id from this variable as well; a launch through Steam sets it itself.
+                if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("SteamAppId")))
+                    Environment.SetEnvironmentVariable("SteamAppId", DevAppId);
                 var result = SteamAPI.InitEx(out var message);
                 if (result != ESteamAPIInitResult.k_ESteamAPIInitResult_OK)
                 {

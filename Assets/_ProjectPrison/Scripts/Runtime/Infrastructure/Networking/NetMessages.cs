@@ -16,7 +16,7 @@ namespace ProjectPrison.Infrastructure.Networking
     /// </summary>
     public static class NetMsg
     {
-        public const string ProtocolVersion = "pp-phase2-3";
+        public const string ProtocolVersion = "pp-blocks-1";
 
         // Server -> client
         public const string Lobby = "pp/lobby";
