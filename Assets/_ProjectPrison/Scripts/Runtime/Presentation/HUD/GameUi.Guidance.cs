@@ -23,6 +23,7 @@ namespace ProjectPrison.Presentation.HUD
 
         private void Update()
         {
+            UpdateMenus();
             var keyboard = Keyboard.current;
             if (keyboard != null && keyboard.hKey.wasPressedThisFrame)
             {
@@ -177,7 +178,7 @@ namespace ProjectPrison.Presentation.HUD
                     "• Verstöße kosten Strafleben. Bei 0 folgt der elektrische Stuhl.";
             }
             const string controls = "WASD laufen · Shift sprinten · Strg ducken · Leertaste springen · E benutzen · F stehlen · G ablegen\n" +
-                                    "1–5 Inventar · Linksklick schlagen · Rechtsklick schubsen · V Funk · Tab Tagesplan · Esc Maus · H Hilfe";
+                                    "1–5 Inventar · Linksklick schlagen · Rechtsklick schubsen · V Funk · Tab Tagesplan · Esc Menü · H Hilfe";
             var width = Mathf.Min(640f, W - 40f);
             var rect = new Rect(W / 2f - width / 2f, 130f, width, 250f);
             var previous = GUI.color;

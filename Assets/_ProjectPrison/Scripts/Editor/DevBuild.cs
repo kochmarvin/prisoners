@@ -15,7 +15,7 @@ namespace ProjectPrison.EditorTools
                     "Assets/_ProjectPrison/Scenes/Bootstrap.unity",
                     "Assets/_ProjectPrison/Scenes/MainMenu.unity",
                     "Assets/_ProjectPrison/Scenes/Lobby.unity",
-                    "Assets/_ProjectPrison/Scenes/Prison_Prototype.unity",
+                    "Assets/_ProjectPrison/Scenes/PrisonMap.unity",
                 },
                 locationPathName = "Builds/macOS/ProjectPrison.app",
                 target = BuildTarget.StandaloneOSX,

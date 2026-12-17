@@ -1,0 +1,10 @@
+﻿<Solution>
+  <Project Path="ProjectPrison.Editor.csproj" />
+  <Project Path="ProjectPrison.Runtime.csproj" />
+  <Project Path="ProjectPrison.Tests.EditMode.csproj" />
+  <Project Path="ProjectPrison.Tests.PlayMode.csproj" />
+  <Project Path="ProjectPrison.Domain.csproj" />
+  <Project Path="Assembly-CSharp.csproj" />
+  <Project Path="Assembly-CSharp-Editor.csproj" />
+  <Project Path="ProjectPrison.SteamTransport.csproj" />
+</Solution>

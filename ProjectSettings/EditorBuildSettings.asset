@@ -17,5 +17,8 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/_ProjectPrison/Scenes/Prison_Prototype.unity
     guid: 16a0fad7ce22d498c9a06ff5d5d257ed
+  - enabled: 1
+    path: Assets/_ProjectPrison/Scenes/PrisonMap.unity
+    guid: 2eeff13d02909bf4785a5e15a31591d4
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}

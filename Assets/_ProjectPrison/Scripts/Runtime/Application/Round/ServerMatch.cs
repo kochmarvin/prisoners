@@ -33,7 +33,7 @@ namespace ProjectPrison.Services.Round
     public sealed partial class ServerMatch
     {
         public const string LobbyScene = "Lobby";
-        public const string PrisonScene = "Prison_Prototype";
+        public const string PrisonScene = "PrisonMap";
 
         /// <summary>Host-internal per-actor runtime state. Never serialised as a whole (NET-02).</summary>
         internal sealed class ActorRuntime

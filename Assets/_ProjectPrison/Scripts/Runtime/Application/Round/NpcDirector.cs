@@ -33,6 +33,8 @@ namespace ProjectPrison.Services.Round
         public int Attempts;
         public RouteId Route;
         public int ExitStage;
+        /// <summary>While waiting: look at this point (group meeting spot), if set.</summary>
+        public Vector3? FacePoint;
     }
 
     /// <summary>Per-NPC state. NPCs have no knowledge of hidden player identities (GDD 6.3).</summary>
@@ -59,6 +61,10 @@ namespace ProjectPrison.Services.Round
         public float Yaw;
         public double NextLook;
         public ushort RetaliateAgainst;
+        public double UnstickUntil;
+        public float UnstickSide;
+        public bool Hurry;
+        public ushort LookAt;
 
         public void Interrupt(double now)
         {
@@ -82,6 +88,12 @@ namespace ProjectPrison.Services.Round
     {
         private const float ArriveDistance = 0.7f;
         private const float UseDistance = 1.8f;
+        private const float AvoidRadius = 1.6f;
+        private const int GiveUpRepaths = 6;
+        /// <summary>NPCs with the same group id meet at the same spots in their free time.</summary>
+        private const int FriendGroups = 5;
+
+        private readonly List<ServerMatch.ActorRuntime> _everyone = new List<ServerMatch.ActorRuntime>();
 
         private readonly ServerMatch _match;
         private readonly System.Random _rng;
@@ -134,6 +146,8 @@ namespace ProjectPrison.Services.Round
 
         public void Tick(float deltaTime, double now)
         {
+            _everyone.Clear();
+            _everyone.AddRange(_match.ActiveRuntimes());
             foreach (var rt in _match.NpcRuntimes().ToList())
             {
                 var agent = rt.Npc;
@@ -187,6 +201,8 @@ namespace ProjectPrison.Services.Round
             a.PlannedPhase = _match.CurrentPhaseIndex;
             var phase = _match.CurrentPhase;
             var t = a.Traits;
+            // Some hurry to the next appointment, the lazy ones never do.
+            a.Hurry = a.Personality != NpcPersonality.Lazy && a.Rng.NextDouble() < (a.Personality == NpcPersonality.Nervous ? 0.6 : 0.3);
             switch (phase)
             {
                 case DayPhase.MorningRollCall:
@@ -205,7 +221,9 @@ namespace ProjectPrison.Services.Round
                     AddSpotVisit(a, rt.Job == JobAssignment.Workshop ? NpcSpotKind.Workshop : rt.Job == JobAssignment.Kitchen ? NpcSpotKind.Canteen : NpcSpotKind.Hall, 6, 14);
                     break;
                 case DayPhase.FreeTime:
-                    for (var i = 0; i < 3; i++) AddSpotVisit(a, PickFreeTimeSpot(a), 5, 12);
+                    // Friends meet: the same group picks the same spot and stands around it facing each other.
+                    if (a.Rng.NextDouble() < 0.55) AddGroupMeeting(a);
+                    for (var i = 0; i < 2; i++) AddSpotVisit(a, PickFreeTimeSpot(a), 5, 12);
                     break;
                 case DayPhase.EveningRollCall:
                     if (a.Rng.NextDouble() >= t.SkipRollCallChance) AddRollCall(a);
@@ -251,6 +269,18 @@ namespace ProjectPrison.Services.Round
             var spot = spots[a.Rng.Next(spots.Count)];
             a.Steps.Add(new NpcStep { Kind = NpcStepKind.MoveTo, Target = Jitter(spot.transform.position, a) });
             a.Steps.Add(new NpcStep { Kind = NpcStepKind.Wait, Seconds = minWait + a.Rng.NextDouble() * (maxWait - minWait) });
+        }
+
+        private void AddGroupMeeting(NpcAgent a)
+        {
+            var spots = NpcSpot.All.Where(s => s.kind == NpcSpotKind.Yard || s.kind == NpcSpotKind.Hall).OrderBy(s => s.transform.position.x).ThenBy(s => s.transform.position.z).ToList();
+            if (spots.Count == 0) return;
+            var group = a.ActorId % FriendGroups;
+            var spot = spots[(group * 7 + _match.CurrentPhaseIndex * 3) % spots.Count].transform.position;
+            var angle = (float)(a.Rng.NextDouble() * Mathf.PI * 2);
+            var place = spot + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * (1.1f + (float)a.Rng.NextDouble() * 0.6f);
+            a.Steps.Add(new NpcStep { Kind = NpcStepKind.MoveTo, Target = place });
+            a.Steps.Add(new NpcStep { Kind = NpcStepKind.Wait, Seconds = 25 + a.Rng.NextDouble() * 35, FacePoint = spot });
         }
 
         private static NpcSpotKind PickFreeTimeSpot(NpcAgent a)
@@ -370,12 +400,13 @@ namespace ProjectPrison.Services.Round
             switch (step.Kind)
             {
                 case NpcStepKind.MoveTo:
-                    if (MoveTowards(rt, a, step.Target, ArriveDistance, now)) Done(a);
+                    if (MoveTowards(rt, a, step.Target, ArriveDistance, now) || a.Repaths > GiveUpRepaths) Done(a);
                     break;
 
                 case NpcStepKind.Wait:
                     if (step.Until < 0) step.Until = now + step.Seconds;
-                    Idle(rt, a, now);
+                    if (step.FacePoint.HasValue && a.LookAt == 0) FaceTowards(rt, step.FacePoint.Value);
+                    else Idle(rt, a, now);
                     if (now >= step.Until) Done(a);
                     break;
 
@@ -469,8 +500,21 @@ namespace ProjectPrison.Services.Round
             if (now >= a.NextLook)
             {
                 a.NextLook = now + 2 + a.Rng.NextDouble() * 4;
-                if (a.Rng.NextDouble() < a.Traits.LookAroundChance) a.Yaw = Mathf.Repeat(rt.Net.Motor.Yaw + (float)(a.Rng.NextDouble() - 0.5) * 160f, 360f);
+                a.LookAt = 0;
+                var near = NearestOther(rt, 3.5f);
+                if (near != null && a.Rng.NextDouble() < 0.35 + a.Traits.LookAroundChance) a.LookAt = near.Id; // eye contact with people passing by
+                else if (a.Rng.NextDouble() < a.Traits.LookAroundChance) a.Yaw = Mathf.Repeat(rt.Net.Motor.Yaw + (float)(a.Rng.NextDouble() - 0.5) * 160f, 360f);
                 else a.Yaw = rt.Net.Motor.Yaw;
+            }
+            if (a.LookAt != 0)
+            {
+                var other = _match.RuntimeOf(a.LookAt);
+                if (other != null && !other.Gone && other.Net && Vector3.Distance(other.Net.transform.position, rt.Net.transform.position) < 5f)
+                {
+                    var d = other.Net.transform.position - rt.Net.transform.position;
+                    a.Yaw = Mathf.MoveTowardsAngle(rt.Net.Motor.Yaw, Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg, 120f * Time.deltaTime);
+                }
+                else a.LookAt = 0;
             }
             rt.Net.Motor.SetInput(new MotorInput { Yaw = a.Yaw, Crouch = NeedsCrouch(rt) });
         }
@@ -511,7 +555,10 @@ namespace ProjectPrison.Services.Round
             var corner = a.Path[Mathf.Min(a.Corner, a.Path.Count - 1)];
             var toCorner = new Vector3(corner.x - position.x, 0f, corner.z - position.z);
             var yaw = toCorner.sqrMagnitude > 0.001f ? Mathf.Atan2(toCorner.x, toCorner.z) * Mathf.Rad2Deg : rt.Net.Motor.Yaw;
-            rt.Net.Motor.SetInput(new MotorInput { Move = new Vector2(0f, 1f), Yaw = yaw, Crouch = NeedsCrouch(rt) });
+            // Short back-off to the side after getting stuck (door jams, people in the way), else local avoidance.
+            var move = now < a.UnstickUntil ? new Vector2(a.UnstickSide, -0.5f) : Avoid(rt, toCorner, new Vector2(0f, 1f));
+            var sprint = a.Hurry && move.y > 0.9f && rt.Zone != ZoneKind.Cell && RemainingPath(a, position) > 14f;
+            rt.Net.Motor.SetInput(new MotorInput { Move = move, Yaw = yaw, Sprint = sprint, Crouch = NeedsCrouch(rt) });
 
             if ((position - a.LastProgressPos).sqrMagnitude > 0.09f)
             {
@@ -523,8 +570,70 @@ namespace ProjectPrison.Services.Round
                 a.Repaths++;
                 a.Path.Clear();
                 a.LastProgressTime = now;
+                a.UnstickUntil = now + 0.5 + a.Rng.NextDouble() * 0.5;
+                a.UnstickSide = a.Rng.NextDouble() < 0.5 ? -1f : 1f;
             }
             return false;
+        }
+
+        /// <summary>
+        /// Simple local avoidance: people ahead push the walker sideways (both keep right when meeting head-on) and
+        /// slow it down when very close, so two NPCs in a doorway pass each other instead of pushing forever.
+        /// </summary>
+        private Vector2 Avoid(ServerMatch.ActorRuntime rt, Vector3 heading, Vector2 move)
+        {
+            if (heading.sqrMagnitude < 0.001f) return move;
+            var forward = heading.normalized;
+            var right = new Vector3(forward.z, 0f, -forward.x);
+            var position = rt.Net.transform.position;
+            var side = 0f;
+            var slow = 1f;
+            foreach (var other in _everyone)
+            {
+                if (other == rt || !other.Net) continue;
+                var d = other.Net.transform.position - position;
+                d.y = 0f;
+                var dist = d.magnitude;
+                if (dist > AvoidRadius || dist < 0.01f) continue;
+                var ahead = Vector3.Dot(d, forward);
+                if (ahead < 0f) continue;
+                var lateral = Vector3.Dot(d, right);
+                var weight = 1f - dist / AvoidRadius;
+                side += (Mathf.Abs(lateral) < 0.25f ? 1f : -Mathf.Sign(lateral)) * weight;
+                if (dist < 0.9f && ahead > 0.3f) slow = Mathf.Min(slow, 0.35f);
+            }
+            if (side == 0f && slow >= 1f) return move;
+            return new Vector2(Mathf.Clamp(side, -1f, 1f) * 0.8f, move.y * slow);
+        }
+
+        private static float RemainingPath(NpcAgent a, Vector3 position)
+        {
+            var total = 0f;
+            var from = position;
+            for (var i = Mathf.Max(1, a.Corner); i < a.Path.Count; i++)
+            {
+                total += Vector3.Distance(from, a.Path[i]);
+                from = a.Path[i];
+            }
+            return total;
+        }
+
+        private ServerMatch.ActorRuntime NearestOther(ServerMatch.ActorRuntime rt, float range)
+        {
+            ServerMatch.ActorRuntime best = null;
+            var bestD = range;
+            var position = rt.Net.transform.position;
+            foreach (var other in _everyone)
+            {
+                if (other == rt || !other.Net) continue;
+                var dist = Vector3.Distance(other.Net.transform.position, position);
+                if (dist < bestD)
+                {
+                    bestD = dist;
+                    best = other;
+                }
+            }
+            return best;
         }
 
         private static bool NeedsCrouch(ServerMatch.ActorRuntime rt)
@@ -542,6 +651,12 @@ namespace ProjectPrison.Services.Round
         {
             foreach (var rt in _round.Runtime.Values)
                 if (rt.Npc != null && !rt.Gone && rt.Net) yield return rt;
+        }
+
+        internal IEnumerable<ActorRuntime> ActiveRuntimes()
+        {
+            foreach (var rt in _round.Runtime.Values)
+                if (!rt.Gone && rt.Net) yield return rt;
         }
 
         internal int CurrentPhaseIndex => _round.PhaseIndex;

@@ -15,7 +15,9 @@ using ProjectPrison.Presentation.Player;
 using ProjectPrison.Services;
 using ProjectPrison.Services.Round;
 using ProjectPrison.World;
+using ProjectPrison.Presentation.UI;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace ProjectPrison.Presentation.HUD
 {
@@ -40,6 +42,7 @@ namespace ProjectPrison.Presentation.HUD
         private bool _ready;
         private RolePreference _preference;
         private GUIStyle _center, _big, _tag, _small, _huge, _duty, _richSmall;
+        private GUIStyle _panel, _panelTitle, _row, _rowYou;
         private float _uiScale = 1f;
         private float _userScale = 1f;
 
@@ -88,6 +91,7 @@ namespace ProjectPrison.Presentation.HUD
         {
             var session = NetSession.Instance;
             if (session == null) return;
+            UiTheme.Apply();
             EnsureStyles();
             _uiScale = Mathf.Max(0.5f, Screen.height / ReferenceHeight * _userScale);
             GUI.matrix = Matrix4x4.Scale(new Vector3(_uiScale, _uiScale, 1f));
@@ -95,21 +99,28 @@ namespace ProjectPrison.Presentation.HUD
             if (!session.IsRunning)
             {
                 _ready = false;
+                PauseState.Open = false;
                 DrawMainMenu(session);
-                DrawUiScaleControl();
+                DrawFps();
                 return;
             }
             if (session.IsConnecting)
             {
-                GUI.Label(new Rect(0, H / 2f - 20, W, 40), "Verbinde ...", _big);
-                if (GUI.Button(new Rect(W / 2f - 60, H / 2f + 30, 120, 30), "Abbrechen")) session.Leave();
+                DrawConnecting(session);
                 return;
             }
 
-            switch (session.Client.Match.Phase)
+            var phase = session.Client.Match.Phase;
+            if (phase != _lastPhase)
+            {
+                _lastPhase = phase;
+                PauseState.Open = false;
+                _settingsOpen = false;
+            }
+            switch (phase)
             {
                 case MatchPhase.Lobby: DrawLobby(session); break;
-                case MatchPhase.Loading: GUI.Label(new Rect(0, H / 2f - 20, W, 40), "Runde wird geladen ...", _big); break;
+                case MatchPhase.Loading: DrawLoading(session); break;
                 case MatchPhase.Playing:
                     if (session.Client.IsSpectator) DrawSpectator(session);
                     else DrawHud(session);
@@ -118,76 +129,26 @@ namespace ProjectPrison.Presentation.HUD
                 case MatchPhase.Results: DrawResults(session); break;
             }
             DrawNotice(session);
-            if (player == null || !player.CursorLocked) DrawUiScaleControl();
+            if (PauseState.Open) DrawPause(session);
+            DrawFps();
         }
 
-        // ---------------------------------------------------------------- menu and lobby
-
-        private void DrawMainMenu(NetSession session)
-        {
-            var area = new Rect(W / 2f - 360, H / 2f - 190, 720, 380);
-            GUILayout.BeginArea(area, GUI.skin.box);
-            GUILayout.Label("Project Prison", _big);
-            GUILayout.Label("Name");
-            _name = GUILayout.TextField(_name, 20);
-            GUILayout.BeginHorizontal();
-
-            GUILayout.BeginVertical(GUI.skin.box, GUILayout.Width(330));
-            GUILayout.Label("Steam");
-            var steam = session.Steam;
-            GUILayout.BeginHorizontal();
-            if (GUILayout.Button("Öffentlich hosten", GUILayout.Height(30))) session.StartSteamHost(_name, true);
-            if (GUILayout.Button("Privat hosten", GUILayout.Height(30))) session.StartSteamHost(_name, false);
-            GUILayout.EndHorizontal();
-            GUILayout.BeginHorizontal();
-            GUILayout.Label("Code", GUILayout.Width(40));
-            _code = GUILayout.TextField(_code ?? string.Empty, 6).ToUpperInvariant();
-            if (GUILayout.Button("Beitreten", GUILayout.Width(90))) session.JoinSteamLobby(_name, 0, _code);
-            GUILayout.EndHorizontal();
-            if (GUILayout.Button("Öffentliche Spiele suchen") && steam != null) steam.RefreshLobbies();
-            if (steam != null)
-            {
-                _lobbyScroll = GUILayout.BeginScrollView(_lobbyScroll, GUILayout.Height(110));
-                foreach (var l in steam.Lobbies)
-                    if (GUILayout.Button($"{(string.IsNullOrEmpty(l.Name) ? "Spiel" : l.Name)}  ·  {l.Members}/{l.MaxMembers}  ·  {l.Code}")) session.JoinSteamLobby(_name, l.LobbyId, null);
-                GUILayout.EndScrollView();
-                if (steam.IsBusy) GUILayout.Label("Steam ...", _small);
-                if (!string.IsNullOrEmpty(steam.LastError)) GUILayout.Label(steam.LastError, _small);
-            }
-            GUILayout.EndVertical();
-
-            GUILayout.BeginVertical(GUI.skin.box);
-            GUILayout.Label("Direkt (lokales Netz)");
-            GUILayout.Label("Adresse (nur für Beitreten)", _small);
-            _address = GUILayout.TextField(_address, 64);
-            GUILayout.Label("Port", _small);
-            _port = GUILayout.TextField(_port, 5);
-            ushort.TryParse(_port, out var port);
-            if (port == 0) port = session.DefaultPort;
-            GUILayout.BeginHorizontal();
-            if (GUILayout.Button("Hosten", GUILayout.Height(30))) session.StartHost(_name, port);
-            if (GUILayout.Button("Beitreten", GUILayout.Height(30))) session.StartClient(_name, _address, port);
-            GUILayout.EndHorizontal();
-            GUILayout.EndVertical();
-
-            GUILayout.EndHorizontal();
-            var reduced = GUILayout.Toggle(EffectSettings.Reduced, " Reduzierte Effekte (kein Flackern, kein Blitz)");
-            if (reduced != EffectSettings.Reduced) EffectSettings.Reduced = reduced;
-            if (!string.IsNullOrEmpty(session.LastDisconnectReason)) GUILayout.Label(session.LastDisconnectReason);
-            GUILayout.EndArea();
-        }
+        // ---------------------------------------------------------------- lobby
 
         private void DrawLobby(NetSession session)
         {
             var lobby = session.Client.Lobby;
-            var area = new Rect(W / 2f - 230, 40, 460, H - 80);
-            GUILayout.BeginArea(area, GUI.skin.box);
-            GUILayout.Label("Lobby", _big);
+            // Right-hand panel; the lobby scene (LobbyStage) frames the player characters on the left.
+            const float width = 400f;
+            var area = new Rect(W - width - 28f, 28f, width, H - 56f);
+            GUI.Box(area, GUIContent.none, _panel);
+            GUILayout.BeginArea(new Rect(area.x + 16f, area.y + 14f, area.width - 32f, area.height - 28f));
+            GUILayout.Label("LOBBY", _panelTitle);
             if (session.UsingSteam && session.Steam != null)
             {
                 GUILayout.BeginHorizontal();
-                GUILayout.Label($"Steam-Lobby · Code: {session.Steam.CurrentCode ?? "..."}");
-                if (session.IsHost && GUILayout.Button("Freunde einladen", GUILayout.Width(150))) session.Steam.OpenInviteOverlay();
+                GUILayout.Label($"Code: <b>{session.Steam.CurrentCode ?? "..."}</b>", _richSmall);
+                if (session.IsHost && GUILayout.Button("Freunde einladen", GUILayout.Width(140))) session.Steam.OpenInviteOverlay();
                 GUILayout.EndHorizontal();
             }
             if (lobby == null)
@@ -197,14 +158,23 @@ namespace ProjectPrison.Presentation.HUD
                 return;
             }
 
-            GUILayout.Label($"Spieler: {lobby.Members.Count} (min. {lobby.MinPlayers}, max. {lobby.MaxPlayers})   Rollenmodus: {ModeLabel(lobby.Mode)}");
+            var readyCount = lobby.Members.Count(m => m.Ready);
+            GUILayout.Label($"<color=#A9B0BA>{lobby.Members.Count} Spieler  ·  {readyCount} bereit  ·  min. {lobby.MinPlayers}, max. {lobby.MaxPlayers}  ·  {ModeLabel(lobby.Mode)}</color>", _richSmall);
+            GUILayout.Space(6);
             foreach (var m in lobby.Members)
             {
-                var flags = (m.IsHost ? " [Host]" : string.Empty) + (m.IsYou ? " (du)" : string.Empty);
-                GUILayout.Label($"{(m.Ready ? "✓" : "–")}  {m.Name}{flags}   Wunsch: {PreferenceLabel(m.Preference)}");
+                GUILayout.BeginHorizontal(m.IsYou ? _rowYou : _row, GUILayout.Height(30));
+                GUILayout.Label(m.Ready ? "<color=#7BE38B><b>✓</b></color>" : "<color=#6B7280>●</color>", _richSmall, GUILayout.Width(18));
+                var safeName = (m.Name ?? string.Empty).Replace("<", "‹");
+                var name = m.IsYou ? $"<color=#FFD45C><b>{safeName}</b></color>" : $"<b>{safeName}</b>";
+                if (m.IsHost) name += "  <color=#A9B0BA>HOST</color>";
+                GUILayout.Label(name, _richSmall);
+                GUILayout.FlexibleSpace();
+                GUILayout.Label($"<color=#A9B0BA>{PreferenceLabel(m.Preference)}</color>", _richSmall);
+                GUILayout.EndHorizontal();
             }
 
-            GUILayout.Space(10);
+            GUILayout.Space(14);
             GUILayout.Label("Dein Rollenwunsch");
             GUILayout.BeginHorizontal();
             var newPreference = _preference;
@@ -242,7 +212,7 @@ namespace ProjectPrison.Presentation.HUD
                 }
                 var error = session.ServerMatch.ValidateStart();
                 GUI.enabled = error == LobbyStartError.None;
-                if (GUILayout.Button("Runde starten", GUILayout.Height(32))) session.RequestHostCommand(HostCommand.StartMatch);
+                if (GUILayout.Button("Runde starten", UiTheme.PrimaryButton, GUILayout.Height(40))) session.RequestHostCommand(HostCommand.StartMatch);
                 GUI.enabled = true;
                 if (error != LobbyStartError.None) GUILayout.Label(ServerMatch.DescribeStartError(error));
             }
@@ -281,14 +251,14 @@ namespace ProjectPrison.Presentation.HUD
             {
                 GUI.Label(new Rect(16, 29, 284, 20), $"Wärter · Handschellen frei: {self.CuffsFree}", _small);
                 GUI.Label(new Rect(16, 46, 284, 20), self.TaskHint, _duty);
-                GUI.Label(new Rect(16, 65, 284, 18), self.TransportNumber != 0 ? $"Transport: Häftling #{self.TransportNumber} → Haftzelle" : "H Hilfe · Tab Tagesplan · Esc Maus", _small);
+                GUI.Label(new Rect(16, 65, 284, 18), self.TransportNumber != 0 ? $"Transport: Häftling #{self.TransportNumber} → Haftzelle" : "H Hilfe · Tab Tagesplan · Esc Menü", _small);
             }
             else
             {
                 var number = player != null && player.OwnActor != null ? player.OwnActor.PrisonerNumber : 0;
                 GUI.Label(new Rect(16, 29, 284, 20), $"Häftling #{number} · Strafleben {self.Lives} · {JobLabel(self.Job)}", _small);
                 GUI.Label(new Rect(16, 46, 284, 20), self.TaskHint, _duty);
-                GUI.Label(new Rect(16, 65, 284, 18), "H Hilfe · Tab Tagesplan · Esc Maus", _small);
+                GUI.Label(new Rect(16, 65, 284, 18), "H Hilfe · Tab Tagesplan · Esc Menü", _small);
             }
 
             if (self.Custody != CustodyState.Free)
@@ -315,15 +285,7 @@ namespace ProjectPrison.Presentation.HUD
 
             if (player != null && player.ScheduleHeld) DrawSchedule(session);
 
-            if (session.IsHost && player != null && !player.CursorLocked && !_panelOpen)
-            {
-                var area = new Rect(W - 210, 10, 200, 90);
-                GUILayout.BeginArea(area, GUI.skin.box);
-                GUILayout.Label("Host");
-                if (GUILayout.Button("Runde beenden")) session.RequestHostCommand(HostCommand.EndRound);
-                if (GUILayout.Button("Abbrechen")) session.RequestHostCommand(HostCommand.Abort);
-                GUILayout.EndArea();
-            }
+            // Host controls (end / abort round) live in the Esc pause menu.
         }
 
         private void DrawChannel(ClientState client)
@@ -514,11 +476,22 @@ namespace ProjectPrison.Presentation.HUD
         private void DrawResults(NetSession session)
         {
             var client = session.Client;
-            var area = new Rect(W / 2f - 240, H / 2f - 170, 480, 340);
-            GUILayout.BeginArea(area, GUI.skin.box);
-            GUILayout.Label("Rundenende", _big);
-            GUILayout.Label(OutcomeLabel(client.Match.Outcome), _center);
-            if (client.ResultsRound == client.Match.RoundId)
+            var hasResults = client.ResultsRound == client.Match.RoundId;
+            var (title, subtitle, color) = PersonalBanner(client, hasResults);
+
+            // Full-screen tint in the result colour, big personal verdict, then the round table.
+            MenuBackdrop.Draw(new Rect(0, 0, W, H), 0.35f, false);
+            UiTheme.Fill(new Rect(0, 0, W, H), new Color(color.r * 0.2f, color.g * 0.2f, color.b * 0.2f, 0.6f));
+            var bannerStyle = new GUIStyle(_huge) { fontSize = 64 };
+            bannerStyle.normal.textColor = color;
+            GUI.Label(new Rect(0, H * 0.12f, W, 80), title, bannerStyle);
+            GUI.Label(new Rect(0, H * 0.12f + 80, W, 30), subtitle, _center);
+
+            var area = new Rect(W / 2f - 260, H * 0.12f + 130, 520, Mathf.Min(360, H * 0.88f - 150));
+            GUI.Box(area, GUIContent.none, _panel);
+            GUILayout.BeginArea(new Rect(area.x + 14, area.y + 10, area.width - 28, area.height - 20));
+            GUILayout.Label($"Rundenende  ·  {OutcomeLabel(client.Match.Outcome)}", _big);
+            if (hasResults)
             {
                 foreach (var r in client.Results)
                 {
@@ -530,10 +503,10 @@ namespace ProjectPrison.Presentation.HUD
             GUILayout.FlexibleSpace();
             if (session.IsHost)
             {
-                if (GUILayout.Button("Rematch", GUILayout.Height(32))) session.RequestHostCommand(HostCommand.Rematch);
+                if (GUILayout.Button("Rematch", UiTheme.PrimaryButton, GUILayout.Height(42))) session.RequestHostCommand(HostCommand.Rematch);
             }
             else GUILayout.Label("Warte auf den Host ...");
-            if (GUILayout.Button("Verlassen")) session.Leave();
+            if (GUILayout.Button("Zum Hauptmenü", GUILayout.Height(36))) session.Leave();
             GUILayout.EndArea();
         }
 
@@ -558,6 +531,23 @@ namespace ProjectPrison.Presentation.HUD
             _duty = new GUIStyle(GUI.skin.label) { fontSize = 13, fontStyle = FontStyle.Bold, clipping = TextClipping.Clip };
             _duty.normal.textColor = new Color(1f, 0.85f, 0.25f);
             _richSmall = new GUIStyle(GUI.skin.label) { fontSize = 13, richText = true };
+
+            _panel = new GUIStyle(GUI.skin.box);
+            _panel.normal.background = SolidTexture(new Color(0.05f, 0.06f, 0.08f, 0.86f));
+            _panelTitle = new GUIStyle(GUI.skin.label) { fontSize = 26, fontStyle = FontStyle.Bold };
+            _panelTitle.normal.textColor = new Color(1f, 0.83f, 0.36f);
+            _row = new GUIStyle(GUI.skin.box) { padding = new RectOffset(8, 8, 4, 4), margin = new RectOffset(0, 0, 2, 2) };
+            _row.normal.background = SolidTexture(new Color(1f, 1f, 1f, 0.05f));
+            _rowYou = new GUIStyle(_row);
+            _rowYou.normal.background = SolidTexture(new Color(1f, 0.83f, 0.36f, 0.16f));
+        }
+
+        private static Texture2D SolidTexture(Color color)
+        {
+            var texture = new Texture2D(1, 1) { hideFlags = HideFlags.HideAndDontSave };
+            texture.SetPixel(0, 0, color);
+            texture.Apply();
+            return texture;
         }
 
         private static string Format(double seconds)
@@ -665,6 +655,33 @@ namespace ProjectPrison.Presentation.HUD
                 case RolePreference.Guard: return "Wärter";
                 default: return "egal";
             }
+        }
+
+        /// <summary>Win / lose verdict for this player: guards win with the guards, inmates win by escaping or with an inmate win.</summary>
+        private static (string title, string subtitle, Color color) PersonalBanner(ClientState client, bool hasResults)
+        {
+            var win = new Color(0.45f, 1f, 0.5f);
+            var lose = new Color(1f, 0.35f, 0.3f);
+            var neutral = new Color(1f, 0.85f, 0.35f);
+            var outcome = client.Match.Outcome;
+            if (outcome == RoundOutcome.Aborted) return ("ABGEBROCHEN", "Die Runde wurde abgebrochen.", neutral);
+
+            var role = client.Binding.Role;
+            var ownName = client.Lobby?.Members.FirstOrDefault(m => m.IsYou).Name;
+            var own = hasResults ? client.Results.FirstOrDefault(r => r.Name == ownName) : default;
+            if (own.Name != null) role = own.Role;
+
+            if (role == Role.Guard)
+            {
+                if (outcome == RoundOutcome.GuardWin) return ("GEWONNEN", "Die Wärter haben das Gefängnis unter Kontrolle gehalten.", win);
+                if (outcome == RoundOutcome.InmateWin) return ("VERLOREN", "Zu viele Häftlinge sind entkommen.", lose);
+                return ("UNENTSCHIEDEN", "Keine Seite hat sich durchgesetzt.", neutral);
+            }
+            if (own.Outcome == PersonalOutcome.Escaped) return ("ENTKOMMEN", "Du hast es nach draußen geschafft.", win);
+            if (outcome == RoundOutcome.InmateWin) return ("GEWONNEN", "Die Häftlinge haben gewonnen.", win);
+            if (own.Outcome == PersonalOutcome.Eliminated) return ("VERLOREN", "Du wurdest hingerichtet.", lose);
+            if (outcome == RoundOutcome.GuardWin) return ("VERLOREN", "Die Wärter haben gewonnen.", lose);
+            return ("UNENTSCHIEDEN", "Keine Seite hat sich durchgesetzt.", neutral);
         }
 
         private static string OutcomeLabel(RoundOutcome outcome)

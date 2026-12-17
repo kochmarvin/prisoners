@@ -2,6 +2,7 @@ using ProjectPrison.Domain.Match;
 using ProjectPrison.Infrastructure.Networking;
 using ProjectPrison.World;
 using UnityEngine;
+using ProjectPrison.Presentation.UI;
 using UnityEngine.InputSystem;
 
 namespace ProjectPrison.Presentation.Player
@@ -125,13 +126,18 @@ namespace ProjectPrison.Presentation.Player
 
             if (_toggleCursor.WasPressedThisFrame())
             {
+                // Esc closes an open panel first, otherwise it opens or closes the pause menu.
                 if (UiWantsCursor) UiWantsCursor = false;
-                else SetCursorLocked(!CursorLocked);
+                else
+                {
+                    PauseState.Open = !PauseState.Open;
+                    SetCursorLocked(!PauseState.Open);
+                }
             }
             var botActive = Override != null && Override.Active;
             if (!botActive)
             {
-                if (UiWantsCursor && CursorLocked) SetCursorLocked(false);
+                if ((UiWantsCursor || PauseState.Open) && CursorLocked) SetCursorLocked(false);
             }
 
             for (var i = 0; i < _slots.Length; i++)
@@ -150,7 +156,8 @@ namespace ProjectPrison.Presentation.Player
             }
             else if (CursorLocked)
             {
-                var look = _look.ReadValue<Vector2>() * mouseSensitivity;
+                var look = _look.ReadValue<Vector2>() * GameSettings.MouseSensitivity * (mouseSensitivity / 0.12f);
+                if (GameSettings.InvertY) look.y = -look.y;
                 _yaw = Mathf.Repeat(_yaw + look.x, 360f);
                 var maxPitch = session.Balance.MaxPitch;
                 _pitch = Mathf.Clamp(_pitch - look.y, -maxPitch, maxPitch);
@@ -234,6 +241,7 @@ namespace ProjectPrison.Presentation.Player
             _jumpCounter = 0;
             ActiveSlot = 0;
             UiWantsCursor = false;
+            PauseState.Open = false;
             actor.SetFirstPersonHidden(true);
             _camera = Camera.main;
             SetCursorLocked(Override == null || !Override.Active);
@@ -326,6 +334,7 @@ namespace ProjectPrison.Presentation.Player
         private void UpdateCamera(ActorNet actor, NetSession session)
         {
             if (!_camera) return;
+            _camera.fieldOfView = Mathf.Lerp(_camera.fieldOfView, GameSettings.FieldOfView, 0.25f);
             var eye = actor.IsCrouchedVisual ? session.Balance.EyeHeightCrouched : session.Balance.EyeHeightStanding;
             _camera.transform.SetPositionAndRotation(actor.transform.position + Vector3.up * eye, Quaternion.Euler(_pitch, _yaw, 0f));
         }

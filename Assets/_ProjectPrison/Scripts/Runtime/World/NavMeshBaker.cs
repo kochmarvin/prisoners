@@ -75,16 +75,55 @@ namespace ProjectPrison.World
             EnsureSettings();
             var markups = new List<NavMeshBuildMarkup>();
             foreach (var door in Object.FindObjectsByType<DoorNet>(FindObjectsInactive.Include))
+            {
+                markups.Add(new NavMeshBuildMarkup { root = door.transform, ignoreFromBuild = true, overrideIgnore = true, applyToChildren = true });
+                foreach (var leaf in door.Leaves)
+                    if (leaf != null) markups.Add(new NavMeshBuildMarkup { root = leaf, ignoreFromBuild = true, overrideIgnore = true, applyToChildren = true });
+            }
+            foreach (var door in Object.FindObjectsByType<AutoDoor>(FindObjectsInactive.Include))
                 markups.Add(new NavMeshBuildMarkup { root = door.transform, ignoreFromBuild = true, overrideIgnore = true, applyToChildren = true });
             foreach (var actor in Object.FindObjectsByType<ActorNet>(FindObjectsInactive.Include))
                 markups.Add(new NavMeshBuildMarkup { root = actor.transform, ignoreFromBuild = true, overrideIgnore = true, applyToChildren = true });
             foreach (var item in Object.FindObjectsByType<WorldItem>(FindObjectsInactive.Include))
                 markups.Add(new NavMeshBuildMarkup { root = item.transform, ignoreFromBuild = true, overrideIgnore = true, applyToChildren = true });
 
-            var bounds = new Bounds(new Vector3(5f, 0f, 12.5f), new Vector3(120f, 14f, 85f));
+            var bounds = MapBounds();
             var sources = new List<NavMeshBuildSource>();
             NavMeshBuilder.CollectSources(bounds, 1 << 0, NavMeshCollectGeometry.PhysicsColliders, 0, markups, sources);
+            foreach (var blocker in Object.FindObjectsByType<NavBlocker>(FindObjectsInactive.Exclude))
+            {
+                sources.Add(new NavMeshBuildSource
+                {
+                    shape = NavMeshBuildSourceShape.ModifierBox,
+                    transform = Matrix4x4.TRS(blocker.transform.position, blocker.transform.rotation, Vector3.one),
+                    size = blocker.size,
+                    area = 1, // Not Walkable
+                });
+            }
             return NavMeshBuilder.BuildNavMeshData(s_settings, sources, bounds, Vector3.zero, Quaternion.identity);
+        }
+
+        /// <summary>
+        /// Area to bake: all zone volumes of the map plus a margin (they cover every walkable room, yard and escape
+        /// area). Falls back to the original block-prison area for maps without zones.
+        /// </summary>
+        public static Bounds MapBounds()
+        {
+            var zones = Object.FindObjectsByType<ZoneVolume>(FindObjectsInactive.Exclude);
+            var has = false;
+            var bounds = default(Bounds);
+            foreach (var zone in zones)
+            {
+                var box = zone.GetComponent<BoxCollider>();
+                if (box == null) continue;
+                var b = box.bounds;
+                if (has) bounds.Encapsulate(b);
+                else bounds = b;
+                has = true;
+            }
+            if (!has) return new Bounds(new Vector3(5f, 0f, 12.5f), new Vector3(120f, 14f, 85f));
+            bounds.Expand(new Vector3(4f, 6f, 4f));
+            return bounds;
         }
 
         public static bool TryPath(Vector3 from, Vector3 to, List<Vector3> corners)

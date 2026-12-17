@@ -1,5 +1,35 @@
 # Änderungsprotokoll
 
+## 2026-12-17 · Echte Gefängniskarte, neues UI, bessere Insassen-KI
+
+### Umfang
+Die Runde läuft auf der Synty-Karte `Scenes/PrisonMap.unity` statt auf der Blockwelt. Neues Hauptmenü mit Kamerafahrten der Karte, Training (Solo), ESC-Pausemenü, Einstellungen, Lade- und Ergebnis-Screen im einheitlichen Theme. Insassen-KI mit Ausweichen, Stau-Auflösung und Gruppenverhalten.
+
+### Raumzuordnung (aus den Props abgeleitet)
+- Traditioneller Zellentrakt: 41 Zellen im EG (Spawns, Betten), Arrestzelle = Zelle neben der Nabe. Die achteckige Nabe ist der einzige Durchgang des Trakts (Kontrollpunkt), ihr OG mit `SM_Prop_Chair_05` ist der Hinrichtungsraum. SW/SO-Raum = Duschen. Appellplatz = Platz vor dem Eingang.
+- Sicherheitsbüro = Büro mit vier Computern in der Verwaltung (Wärter-Spawn, Terminals), Waffenkammer daneben. Krankenstation = Raum mit den Krankenbetten.
+- Kantine (Suppenkocher = Essensausgabe, Öfen = Küche), Werkstatt (Nummernschildpressen = Werkbänke), Hof = Sportplatz, Haupttor = Außentür des Empfangs.
+- Fluchtbereiche aus Synty-Teilen: Lüftungsschacht hinter den SO-Duschen, Wartungshof östlich der Werkstatt, Hofzwinger auf dem Sportplatz, Vorplatz des Empfangs.
+
+### Neue Dateien
+- `Scripts/Editor/PrisonMapBuilder.cs`: legt die komplette Spielschicht unter `Gameplay` in `PrisonMap.unity` an (Menü *Project Prison/Build PrisonMap Gameplay*, wiederholbar). Setzt halb offene Türen zu, ergänzt fehlende Collider (Zäune, 45°-Türrahmen, gespiegelte Props), baut das NavMesh.
+- `Scripts/Editor/MenuShotCapture.cs`: rendert die Menübilder nach `Resources/MenuShots` (*Project Prison/Capture Menu Shots*).
+- `Scripts/Runtime/World/AutoDoor.cs` (Kartentüren öffnen automatisch, vom Gehenden weg), `NavBlocker.cs`, `MapBuildState.cs`.
+- `Scripts/Runtime/Presentation/UI/UiTheme.cs`, `GameSettings.cs`, `MenuBackdrop.cs`, `Presentation/HUD/GameUi.Menus.cs`, `Presentation/Stage/LobbyStage.cs`.
+
+### Geänderte Dateien
+- `ServerMatch.PrisonScene` = `PrisonMap`; Pflichttexte an die neue Karte angepasst.
+- `DoorNet`: optionale Türflügel, die um ihr Scharnier schwingen statt zu verschwinden.
+- `NavMeshBaker`: Bake-Bereich aus den Zonen statt fester Koordinaten, `AutoDoor` ignoriert, `NavBlocker` als nicht begehbar.
+- `NpcDirector`: lokales Ausweichen (Rechtsverkehr), Zurücksetzen und Neuplanen bei Stau, Aufgeben nach wiederholtem Feststecken, eilige NPCs joggen, Freundesgruppen in der Freizeit, Blickkontakt.
+- `GameUi`: Theme, Hauptmenü, Pausemenü (Esc), Einstellungen, Lade- und Ergebnis-Screen; Lobby-Panel rechts.
+- `LocalPlayerController`: Esc öffnet das Pausemenü, Mausempfindlichkeit/Y-Invertierung/Sichtfeld aus den Einstellungen.
+
+### Offene Risiken
+- `PrototypeBuilder` setzt beim erneuten Ausführen die Build-Szenen und `Lobby.unity` neu und würde `PrisonMap` aus der Build-Liste entfernen.
+- Es gibt keine NPC-Wärter: Im Training als Häftling steht man ohne Gegenspieler da.
+- Der Zellentrakt-Rasen (außerhalb des Sportplatzes) ist von der Karte her nicht erreichbar.
+
 ## 2026-12-09 · Spielbare Blockwelt (D-045)
 
 ### Umfang

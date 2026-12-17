@@ -418,13 +418,13 @@ namespace ProjectPrison.Services.Round
                 {
                     if (_round.RollCall.IsChecked(index)) return "Patrouille und Kontrollen";
                     dutyTask = TaskKind.RollCallCheck;
-                    return "Appell prüfen (Tafel im Hof)";
+                    return "Appell prüfen (Tafel am Appellplatz)";
                 }
                 if (phase == DayPhase.Work || phase == DayPhase.FreeTime)
                 {
                     if (rt.Done.Contains(TaskKind.FacilityCheck)) return "Patrouille und Kontrollen";
                     dutyTask = TaskKind.FacilityCheck;
-                    return "Anlage prüfen (Sicherheitsbüro)";
+                    return "Anlage prüfen (Westflügel)";
                 }
                 if (phase == DayPhase.Night) return "Nachtruhe überwachen";
                 dutyZone = ZoneKind.Canteen;
@@ -437,7 +437,7 @@ namespace ProjectPrison.Services.Round
                     if (!present)
                     {
                         dutyZone = ZoneKind.RollCall;
-                        return "Zum Appell auf den Hof (gelbe Fläche)";
+                        return "Zum Morgenappell vor den Zellentrakt";
                     }
                     if (rt.Done.Contains(TaskKind.MakeBed)) return "Frei bis zum Frühstück";
                     dutyTask = TaskKind.MakeBed;
@@ -462,7 +462,7 @@ namespace ProjectPrison.Services.Round
                     if (!present)
                     {
                         dutyZone = ZoneKind.RollCall;
-                        return "Zum Abendappell auf den Hof (gelbe Fläche)";
+                        return "Zum Abendappell vor den Zellentrakt";
                     }
                     if (rt.Done.Contains(TaskKind.GetFood)) return "Abendessen erledigt";
                     dutyTask = TaskKind.GetFood;
